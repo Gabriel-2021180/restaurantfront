@@ -53,7 +53,44 @@ const URGENCY = {
   late: { line: 'bg-destructive', text: 'text-destructive' },
 }
 
-function TicketCard({ ticket, now, fresh }: { ticket: Ticket; now: number; fresh: boolean }) {
+/** Total de cada plato pendiente en toda la cola (para cocinar sin comanda impresa). */
+function toTodo(tickets: Ticket[]) {
+  const totals = new Map<string, { name: string; qty: number }>()
+  for (const ticket of tickets) {
+    for (const { line, children } of ticket.lines) {
+      // Un combo se cocina por sus partes; un plato suelto, por sí mismo.
+      const items = children.length ? children : [line]
+      for (const item of items) {
+        const name = item.name ?? item.product?.name ?? ''
+        const key = item.product?.id ?? name
+        const prev = totals.get(key)
+        totals.set(key, { name, qty: (prev?.qty ?? 0) + item.quantity })
+      }
+    }
+  }
+  return [...totals.values()].sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name))
+}
+
+function TodoBar({ tickets }: { tickets: Ticket[] }) {
+  const { t } = useTranslation()
+  const todo = useMemo(() => toTodo(tickets), [tickets])
+  if (!todo.length) return null
+  return (
+    <section className="rounded-xl border bg-card px-4 py-3" aria-label={t('kitchenPage.todo')}>
+      <p className="text-[13px] font-medium text-muted-foreground" title={t('kitchenPage.todoHint')}>{t('kitchenPage.todo')}</p>
+      <ul className="mt-2 flex flex-wrap gap-2">
+        {todo.map((x) => (
+          <li key={x.name} className="inline-flex items-baseline gap-1.5 rounded-lg bg-secondary px-3 py-1.5 text-[15px]">
+            <span className="font-display font-semibold tabular-nums">{x.qty}</span>
+            <span className="font-medium">{x.name}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function TicketCard({ ticket, now, fresh, position }: { ticket: Ticket; now: number; fresh: boolean; position: number }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const [expanded, setExpanded] = useState(false)
@@ -111,10 +148,20 @@ function TicketCard({ ticket, now, fresh }: { ticket: Ticket; now: number; fresh
   }
 
   return (
-    <li className={cn('flex flex-col overflow-hidden rounded-xl border bg-card transition-[box-shadow,border-color] duration-300', fresh && 'border-foreground/40 shadow-[0_0_0_3px_var(--primary-soft)]')}>
+    <li
+      className={cn(
+        'flex flex-col overflow-hidden rounded-xl border bg-card transition-[box-shadow,border-color] duration-300',
+        position === 1 && 'border-foreground/40',
+        fresh && 'border-foreground/40 shadow-[0_0_0_3px_var(--primary-soft)]',
+      )}
+    >
       <span className={cn('h-[3px] w-full', u.line)} aria-hidden />
       <header className="flex items-start justify-between gap-3 px-4 pt-3 pb-2">
         <div className="min-w-0">
+          <p className="mb-1 flex items-center gap-2 text-[12px] font-medium text-muted-foreground">
+            <span className="rounded-md bg-secondary px-1.5 py-0.5 font-display tabular-nums text-foreground">{t('kitchenPage.position', { n: position })}</span>
+            {position === 1 && <span className="text-foreground">{t('kitchenPage.next')}</span>}
+          </p>
           <p className="flex items-center gap-1.5 truncate font-display text-xl font-semibold">
             {order.table ? <Utensils className="size-4 shrink-0 text-muted-foreground" /> : <ShoppingBag className="size-4 shrink-0 text-muted-foreground" />}
             <span className="truncate">{place}</span>
@@ -224,6 +271,7 @@ export default function KitchenPage() {
           { value: 'pickup', label: t('dash.channels.pickup'), count: tickets.filter((x) => !x.order.table_id).length },
         ]}
       />
+      <TodoBar tickets={list} />
       {orders.isLoading ? (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" aria-busy="true">
           {[0, 1, 2].map((i) => <li key={i} className="rounded-xl border bg-card p-4"><Skeleton className="h-6 w-32" /><Skeleton className="mt-4 h-24 w-full" /><Skeleton className="mt-4 h-12 w-full" /></li>)}
@@ -234,7 +282,7 @@ export default function KitchenPage() {
         <div className="rounded-xl border bg-card"><EmptyState icon={ChefHat} title={t('kitchenPage.empty')} description={t('kitchenPage.emptyHint')} /></div>
       ) : (
         <ul className="stagger-in grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          {list.map((ticket) => <TicketCard key={ticket.key} ticket={ticket} now={now} fresh={fresh.has(ticket.key)} />)}
+          {list.map((ticket, i) => <TicketCard key={ticket.key} ticket={ticket} now={now} fresh={fresh.has(ticket.key)} position={i + 1} />)}
         </ul>
       )}
     </Page>

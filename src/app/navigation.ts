@@ -68,7 +68,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/products', labelKey: 'nav.products', icon: UtensilsCrossed, roles: ['admin'] },
       { to: '/categories', labelKey: 'nav.categories', icon: Layers, roles: ['admin'] },
       { to: '/promotions', labelKey: 'nav.promotions', icon: TicketPercent, roles: ['admin', 'cashier', 'waiter'] },
-      { to: '/inventory', labelKey: 'nav.supplies', icon: Package, roles: ['admin', 'chef'] },
+      { to: '/inventory', labelKey: 'nav.supplies', icon: Package, roles: ['admin'] },
     ],
   },
   {
@@ -88,6 +88,6 @@ export const MOBILE_TABS: Record<SystemRole, string[]> = {
   admin: ['/', '/tables', '/cashier', '/kitchen'],
   cashier: ['/cashier', '/pickup', '/kitchen', '/admin/invoices'],
   waiter: ['/tables', '/pickup', '/promotions', '/tips'],
-  chef: ['/kitchen', '/inventory'],
+  chef: ['/kitchen'],
   guest: [],
 }

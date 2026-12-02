@@ -211,7 +211,7 @@
       "admin": "Menu, inventory, reports and service",
       "cashier": "Register, payments and takeaway",
       "waiter": "Tables, orders and reservations",
-      "chef": "Kitchen and supplies"
+      "chef": "Kitchen only: order queue and dispatch"
     },
     "invite": {
       "action": "Invite",
@@ -1654,7 +1654,11 @@
     "print": "Print ticket",
     "ready": "Ready",
     "confirmReady": "Tap again to confirm",
-    "readyDone": "{{place}}: waiter notified"
+    "readyDone": "{{place}}: waiter notified",
+    "todo": "To prepare",
+    "todoHint": "Everything still to cook across the queue",
+    "next": "Next",
+    "position": "#{{n}}"
   },
   "pickupPage": {
     "title": "Takeaway",

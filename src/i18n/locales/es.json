@@ -227,7 +227,7 @@
       "admin": "Menú, inventario, reportes y servicio",
       "cashier": "Caja, cobros y para llevar",
       "waiter": "Mesas, comanda y reservas",
-      "chef": "Cocina e insumos"
+      "chef": "Solo cocina: cola de pedidos y despacho"
     },
     "invite": {
       "action": "Invitar",
@@ -1658,7 +1658,11 @@
     "print": "Imprimir comanda",
     "ready": "Listo",
     "confirmReady": "Toca otra vez para confirmar",
-    "readyDone": "{{place}}: avisamos al mesero"
+    "readyDone": "{{place}}: avisamos al mesero",
+    "todo": "Por preparar",
+    "todoHint": "Total de lo que falta cocinar en toda la cola",
+    "next": "Siguiente",
+    "position": "#{{n}}"
   },
   "pickupPage": {
     "title": "Para llevar",

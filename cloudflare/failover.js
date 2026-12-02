@@ -132,12 +132,12 @@ export async function proxyApi(request, env) {
           redirect: 'manual',
           signal: AbortSignal.timeout(safe ? SAFE_TIMEOUT_MS : WRITE_TIMEOUT_MS),
         });
-        if (!isLast && isPlatformFailure(res)) {
+        if (isPlatformFailure(res)) {
           lastError = `${origin} respondió ${res.status}`;
           downUntil.set(origin, Date.now() + DOWN_MS);
-          continue;
+          continue; // si era el último, abajo se responde 503 claro (no la página de la plataforma)
         }
-        if (!isPlatformFailure(res)) downUntil.delete(origin);
+        downUntil.delete(origin);
         const out = new Response(res.body, res);
         out.headers.set('x-served-by', new URL(origin).host);
         return out;

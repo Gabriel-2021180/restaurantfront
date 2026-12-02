@@ -45,7 +45,13 @@ function schedule() {
   window.clearTimeout(refreshTimer)
   if (!token) return
   const wait = Math.max(5_000, expiresAt - Date.now() - REFRESH_LEAD_MS)
-  refreshTimer = window.setTimeout(() => void session.refresh(), wait)
+  refreshTimer = window.setTimeout(() => void session.refresh().catch(() => undefined), wait)
+}
+
+/** Servidor caído o reiniciándose: se reintenta en un rato sin cerrar la sesión. */
+function retrySoon() {
+  window.clearTimeout(refreshTimer)
+  refreshTimer = window.setTimeout(() => void session.refresh().catch(() => undefined), 30_000)
 }
 
 function apply(p: SessionPayload, broadcast: boolean) {
@@ -99,9 +105,14 @@ async function doRefresh(): Promise<SessionPayload | null> {
         await sleep(300)
         continue
       }
-      if (axios.isAxiosError(err) && !err.response) throw err // sin red: no se cierra la sesión
-      wipe(true)
-      return null
+      // Solo un 401 significa que la sesión ya no vale (vencida, revocada, robada).
+      // Sin red, servidor caído o reiniciándose (5xx, 402...): se conserva la sesión y se reintenta.
+      if (axios.isAxiosError(err) && err.response?.status === 401) {
+        wipe(true)
+        return null
+      }
+      retrySoon()
+      throw err
     }
   }
   return null

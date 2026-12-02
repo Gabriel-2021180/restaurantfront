@@ -44,7 +44,13 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     s.on('connect_error', async (err) => {
       if (err.message !== 'UNAUTHORIZED') return
       // Primero se intenta renovar: puede ser solo el token de acceso vencido.
-      if (await session.refresh().catch(() => null)) return void s.connect()
+      let renewed
+      try {
+        renewed = await session.refresh()
+      } catch {
+        return // servidor caído: socket.io reintenta solo, la sesión sigue
+      }
+      if (renewed) return void s.connect()
       try {
         sessionStorage.setItem(AUTH_NOTICE_KEY, 'Tu sesión se cerró. Vuelve a ingresar.')
       } catch {

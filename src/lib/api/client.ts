@@ -127,7 +127,13 @@ api.interceptors.response.use(
       // Token de acceso vencido: se renueva con la cookie y se reintenta una sola vez.
       if (!config._retried) {
         config._retried = true
-        const renewed = await session.refresh().catch(() => null)
+        let renewed
+        try {
+          renewed = await session.refresh()
+        } catch {
+          // Servidor caído o reiniciándose: no se cierra la sesión; la pantalla muestra el error y reintenta.
+          return Promise.reject(error)
+        }
         if (renewed) {
           config.headers.Authorization = `Bearer ${renewed.access_token}`
           return api(config)

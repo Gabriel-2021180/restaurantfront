@@ -12,6 +12,12 @@ export default {
     if (pathname.startsWith('/api/') || pathname.startsWith('/socket.io/') || pathname === '/__failover/status') {
       return proxyApi(request, env)
     }
-    return env.ASSETS.fetch(request)
+    const res = await env.ASSETS.fetch(request)
+    // Un archivo de /assets que ya no existe (versión anterior) no debe devolver la página principal:
+    // con 404 la web detecta el cambio de versión y se recarga.
+    if (pathname.startsWith('/assets/') && (res.headers.get('content-type') || '').includes('text/html')) {
+      return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } })
+    }
+    return res
   },
 }

@@ -6,7 +6,34 @@ import { SecuritySetupGate } from '@/features/auth/SecuritySetupGate'
 import type { SystemRole } from '@/types/auth'
 import { GuestOnly, RequireAuth, RequireRole, RoleHome } from './guards'
 
-const page = (load: () => Promise<{ default: ComponentType }>) => lazy(load)
+const RELOAD_KEY = 'chunk-reload-at'
+
+/**
+ * Pantallas cargadas bajo demanda. Tras publicar una versión nueva, una pestaña abierta
+ * pide archivos que ya no existen: se recarga la página una vez para tomar la versión nueva
+ * (con un margen de 30 s para no entrar en bucle si el error es otro).
+ */
+const page = (load: () => Promise<{ default: ComponentType }>) =>
+  lazy(() =>
+    load().catch((err: unknown) => {
+      let last = 0
+      try {
+        last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0)
+      } catch {
+        /* sin almacenamiento */
+      }
+      if (Date.now() - last > 30_000) {
+        try {
+          sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
+        } catch {
+          /* sin almacenamiento */
+        }
+        window.location.reload()
+        return new Promise<never>(() => {})
+      }
+      throw err
+    }),
+  )
 
 const Login = page(() => import('@/features/auth/LoginPage'))
 const Register = page(() => import('@/features/auth/RegisterPage'))

@@ -9,7 +9,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/socket.io/*", "/__failover/*"]
+    "run_worker_first": ["/api/*", "/socket.io/*", "/__failover/*", "/assets/*"]
   },
   "vars": {
     // Hosts de la API en orden de preferencia (sin / al final). El primero es el principal.

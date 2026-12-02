@@ -8,8 +8,54 @@ import { session } from '@/lib/session'
  */
 export const API_URL: string = import.meta.env.VITE_API_URL || '/api/v1'
 
+/**
+ * Failover: si el servidor principal no responde (caído, sin cuota), se pasa al siguiente de
+ * VITE_API_FALLBACK_URLS (URLs completas terminadas en /api/v1, separadas por coma).
+ * Fuera del mismo origen la cookie de sesión no viaja: se sigue trabajando con el token en memoria
+ * y se vuelve al principal en cuanto responde.
+ */
+const API_BASES: string[] = [
+  API_URL,
+  ...String(import.meta.env.VITE_API_FALLBACK_URLS || '')
+    .split(',')
+    .map((u: string) => u.trim().replace(/\/+$/, ''))
+    .filter(Boolean),
+]
+/** Respuestas que da la plataforma cuando el servidor está caído o sin cuota (no la API). */
+const PLATFORM_STATUS = new Set([402, 502, 503, 504, 520, 521, 522, 523, 524, 530])
+const BACK_TO_PRIMARY_MS = 60_000
+let activeBase = 0
+let switchedAt = 0
+
 export const api = axios.create({ baseURL: API_URL, withCredentials: true })
 session.configure(API_URL)
+
+/** Servidor que se está usando ahora (para el socket). */
+export const currentApiBase = () => API_BASES[activeBase]
+
+function switchBase(index: number) {
+  activeBase = index
+  switchedAt = Date.now()
+  api.defaults.baseURL = API_BASES[index]
+  session.setBase(API_BASES[index])
+}
+
+function isServerDown(error: AxiosError): boolean {
+  if (error.response) {
+    if (PLATFORM_STATUS.has(error.response.status)) return true
+    // 404 que no es JSON: página de la plataforma (despliegue borrado o pausado), no la API.
+    const type = String(error.response.headers?.['content-type'] ?? '')
+    return error.response.status === 404 && !type.includes('application/json')
+  }
+  return error.code !== 'ERR_CANCELED' && error.code !== AxiosError.ECONNABORTED
+}
+
+/** Escrituras solo se reintentan si el servidor claramente no las recibió. */
+function canRetry(config: InternalAxiosRequestConfig, error: AxiosError): boolean {
+  const method = (config.method ?? 'get').toLowerCase()
+  if (['get', 'head', 'options'].includes(method)) return true
+  return !error.response || PLATFORM_STATUS.has(error.response.status)
+}
 
 /**
  * Defensa en el navegador (la API valida igual): ningún texto que mandamos puede llevar
@@ -33,6 +79,9 @@ function hasUnsafeText(value: unknown, key = ''): boolean {
 }
 
 api.interceptors.request.use((config) => {
+  // Tras un rato en un servidor de respaldo se vuelve a probar el principal.
+  if (activeBase !== 0 && Date.now() - switchedAt > BACK_TO_PRIMARY_MS) switchBase(0)
+  if ((config as FailoverConfig)._baseIndex === undefined) config.baseURL = API_BASES[activeBase]
   const token = session.getToken()
   if (token) config.headers.Authorization = `Bearer ${token}`
   const body = config.data instanceof FormData ? Object.fromEntries(config.data.entries()) : config.data
@@ -46,6 +95,7 @@ export const AUTH_NOTICE_KEY = 'auth-notice'
 const AUTH_FLOW_PATHS = ['/invites/validate', '/auth/login', '/auth/refresh', '/auth/logout', '/register', '/forgot-password']
 
 type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean }
+type FailoverConfig = InternalAxiosRequestConfig & { _baseIndex?: number }
 
 function sendToLogin(notice?: string) {
   session.clear()
@@ -60,7 +110,18 @@ function sendToLogin(notice?: string) {
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<ApiErrorBody>) => {
-    const config = error.config as RetriableConfig | undefined
+    const config = error.config as (RetriableConfig & FailoverConfig) | undefined
+    // Servidor caído: se reintenta en el siguiente de la lista.
+    if (config && API_BASES.length > 1 && isServerDown(error) && canRetry(config, error)) {
+      const tried = config._baseIndex ?? API_BASES.indexOf(String(config.baseURL))
+      const next = (tried < 0 ? activeBase : tried) + 1
+      if (next < API_BASES.length) {
+        switchBase(next)
+        config._baseIndex = next
+        config.baseURL = API_BASES[next]
+        return api(config)
+      }
+    }
     const url = config?.url ?? ''
     if (error.response?.status === 401 && config && !AUTH_FLOW_PATHS.some((p) => url.includes(p))) {
       // Token de acceso vencido: se renueva con la cookie y se reintenta una sola vez.

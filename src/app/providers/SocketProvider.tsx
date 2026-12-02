@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { io, type Socket } from 'socket.io-client'
-import { API_URL, AUTH_NOTICE_KEY } from '@/lib/api/client'
+import { AUTH_NOTICE_KEY, currentApiBase } from '@/lib/api/client'
 import { session } from '@/lib/session'
 import { IS_DEMO } from '@/lib/demo/flag'
 import { useAuth } from './AuthProvider'
@@ -23,7 +23,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (IS_DEMO || !isAuthenticated || !userId) return
     // La identidad sale solo del JWT. El token se lee en cada (re)conexión: dura 15 min y se renueva solo.
-    const s = io(new URL(API_URL, window.location.origin).origin, {
+    // Los websockets no pasan por el rewrite del hosting de la web: VITE_SOCKET_URL apunta al proxy de la API.
+    const s = io(import.meta.env.VITE_SOCKET_URL || new URL(currentApiBase(), window.location.origin).origin, {
       auth: (cb) => cb({ token: session.getToken() }),
       transports: ['websocket'],
     })

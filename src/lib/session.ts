@@ -112,6 +112,10 @@ export const session = {
     apiBase = baseURL
     adapter = customAdapter
   },
+  /** Cambia solo el servidor (failover), conservando el adaptador. */
+  setBase(baseURL: string) {
+    apiBase = baseURL
+  },
   getToken: () => token,
   getUser: () => user,
   subscribe(l: Listener) {

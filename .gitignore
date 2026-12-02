@@ -60,3 +60,7 @@ graphify-out/
 # Contexto de diseño (impeccable), solo local
 PRODUCT.md
 .impeccable/
+
+# Cloudflare
+.wrangler
+!.env.production

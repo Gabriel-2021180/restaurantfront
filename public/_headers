@@ -1,0 +1,11 @@
+# Cabeceras de seguridad (Cloudflare). Si cambias el script de tema de index.html, actualiza su hash en la CSP.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-ObcxAiTlp27eKcxmS3uxJ2zQUcC3Pq9wOa7JiwOGNqw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

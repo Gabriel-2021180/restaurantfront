@@ -33,7 +33,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://restaurantapi-ecru.vercel.app/api/:path*"
+      "destination": "https://p01--restaurant-api--5269r7nyyww2.code.run/api/:path*"
     },
     {
       "source": "/(.*)",

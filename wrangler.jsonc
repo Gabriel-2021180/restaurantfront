@@ -1,0 +1,19 @@
+// Despliegue en Cloudflare Workers: web (dist/) + proxy de la API con failover.
+//   npm run build && npx wrangler deploy
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "resto-admin",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/socket.io/*", "/__failover/*"]
+  },
+  "vars": {
+    // Hosts de la API en orden de preferencia (sin / al final). El primero es el principal.
+    "ORIGINS": "https://p01--restaurant-api--5269r7nyyww2.code.run,https://restaurant-api.onrender.com,https://restaurantapi-ecru.vercel.app"
+  }
+  // PROXY_SECRET va como secreto:  npx wrangler secret put PROXY_SECRET
+}

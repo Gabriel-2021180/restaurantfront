@@ -14,7 +14,7 @@ const ACTIVITY_KEY = 'last-activity'
 const REFRESH_LEAD_MS = 60_000
 
 /** Sin uso por este tiempo, la sesión se cierra sola (decisión del dueño: un turno completo). */
-export const IDLE_LIMIT_MS = 8 * 60 * 60_000
+export const IDLE_LIMIT_MS = 3 * 60 * 60_000
 
 export interface SessionPayload {
   access_token: string

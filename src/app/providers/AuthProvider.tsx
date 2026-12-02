@@ -66,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void session.logout().finally(() => window.location.assign('/login'))
   }, [])
 
-  // Mientras haya sesión: registra actividad y la cierra tras 8 h sin uso.
+  // Mientras haya sesión: registra actividad y la cierra tras 3 h sin uso.
   useEffect(() => {
     if (!token) return
     let last = 0

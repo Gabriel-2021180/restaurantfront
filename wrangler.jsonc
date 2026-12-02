@@ -13,7 +13,7 @@
   },
   "vars": {
     // Hosts de la API en orden de preferencia (sin / al final). El primero es el principal.
-    "ORIGINS": "https://p01--restaurant-api--5269r7nyyww2.code.run,https://restaurant-api.onrender.com,https://restaurantapi-ecru.vercel.app"
+    "ORIGINS": "https://p01--restaurant-api--5269r7nyyww2.code.run,https://restaurant-api-ody2.onrender.com,https://restaurantapi-ecru.vercel.app"
   }
   // PROXY_SECRET va como secreto:  npx wrangler secret put PROXY_SECRET
 }

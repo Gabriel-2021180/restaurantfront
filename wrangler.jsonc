@@ -9,11 +9,12 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/socket.io/*", "/__failover/*", "/assets/*"]
+    "run_worker_first": ["/api/*", "/socket.io/*", "/__failover/*", "/app/*", "/assets/*"]
   },
   "vars": {
     // Hosts de la API en orden de preferencia (sin / al final). El primero es el principal.
-    "ORIGINS": "https://p01--restaurant-api--5269r7nyyww2.code.run,https://restaurant-api-ody2.onrender.com,https://restaurantapi-ecru.vercel.app"
+    // Solo hosts que usan la misma base de datos: otro host con otra base partiría los datos.
+    "ORIGINS": "https://p01--restaurant-api--5269r7nyyww2.code.run,https://restaurant-api-ody2.onrender.com"
   }
   // PROXY_SECRET va como secreto:  npx wrangler secret put PROXY_SECRET
 }

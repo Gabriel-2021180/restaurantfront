@@ -1,7 +1,8 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Banknote, CircleCheck, CreditCard, LoaderCircle, Minus, Plus, Printer, QrCode, Split, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
+import { ErrorState } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -77,6 +78,8 @@ function Checkout({ order, onClose }: { order: Order; onClose: () => void }) {
   const billing = useOrderBilling(order.id)
   const { invoice } = useCashActions()
   const [done, setDone] = useState<InvoiceCreated | null>(null)
+  // Un doble envío en cuentas divididas cobraría dos partes.
+  const sending = useRef(false)
   const place = placeName(order, t)
 
   const [mode, setMode] = useState<Mode>('full')
@@ -134,7 +137,7 @@ function Checkout({ order, onClose }: { order: Order; onClose: () => void }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (invoice.isPending) return
+    if (sending.current) return
     const problem = validate()
     if (problem) return setError(problem)
     setError(null)
@@ -154,12 +157,15 @@ function Checkout({ order, onClose }: { order: Order; onClose: () => void }) {
     if (mode === 'items') body.items = Object.entries(sel).filter(([, q]) => q > 0).map(([detail_id, quantity]) => ({ detail_id, quantity }))
     if (mode === 'equal' && partsLeft > 1) body.amount = amount
 
+    sending.current = true
     try {
       const res = await invoice.mutateAsync(body)
       setDone(res)
     } catch (err) {
       const code = getErrorCode(err)
       setError(code === 'CASH_REGISTER_CLOSED' ? 'La caja está cerrada. Ábrela para poder cobrar.' : getErrorMessage(err))
+    } finally {
+      sending.current = false
     }
   }
 
@@ -187,7 +193,9 @@ function Checkout({ order, onClose }: { order: Order; onClose: () => void }) {
       </SheetHeader>
 
       <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 py-5">
-        {billing.isLoading || !b ? (
+        {billing.isError && !b ? (
+          <ErrorState error={billing.error} onRetry={() => void billing.refetch()} className="py-6" />
+        ) : !b ? (
           <div className="flex flex-col gap-3">
             <Skeleton className="h-10 rounded-[10px]" />
             <Skeleton className="h-32 rounded-xl" />

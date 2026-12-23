@@ -18,9 +18,24 @@ export const STATE_STYLE: Record<TileState, { line: string; dot: string; text: s
 export function tileState(table: DiningTable, order: Order | undefined): TileState {
   if (table.status === 'reserved') return 'reserved'
   if (table.status !== 'occupied') return 'free'
-  if (order?.status === 'pending_payment') return 'billing'
-  if (order?.status === 'ready' || order?.details.some((d) => d.ready_at && isSent(d))) return 'ready'
+  const status = order?.status ?? table.current_order?.status
+  if (status === 'pending_payment') return 'billing'
+  if (status === 'ready' || order?.details.some((d) => d.ready_at && isSent(d))) return 'ready'
   return 'occupied'
 }
 
-export const waiterName = (o?: Order | null) => o?.waiter?.first_names?.split(' ')[0] ?? null
+/** "Gabriel A.": con la inicial del apellido, para distinguir a dos con el mismo nombre. */
+const shortName = (w?: { first_names?: string; last_names?: string } | null) => {
+  const first = w?.first_names?.trim().split(' ')[0]
+  if (!first) return null
+  const initial = w?.last_names?.trim()[0]
+  return initial ? `${first} ${initial.toUpperCase()}.` : first
+}
+
+export const waiterName = (o?: Order | null) => shortName(o?.waiter)
+
+/** Quién atiende la mesa. El mesero no recibe los pedidos ajenos: su nombre viene en la mesa. */
+export function servedBy(table: DiningTable, order?: Order): { id: string | null; name: string | null } {
+  const w = order?.waiter ?? table.current_order?.waiter ?? null
+  return { id: w?.id ?? order?.waiter_id ?? null, name: shortName(w) }
+}

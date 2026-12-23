@@ -13,12 +13,22 @@ export interface NextReservation {
   reserved_at: string
 }
 
+/** Resumen de la cuenta abierta: lo ve todo el personal, también de mesas ajenas. */
+export interface TableCurrentOrder {
+  id: string
+  status: string
+  created_at: string
+  items_count: number
+  waiter: { id: string; first_names: string; last_names?: string } | null
+}
+
 export interface DiningTable {
   id: string
   table_number: string
   capacity: number
   status: TableStatus
   current_order_id: string | null
+  current_order?: TableCurrentOrder | null
   next_reservation?: NextReservation | null
   deletedAt?: string | null
 }

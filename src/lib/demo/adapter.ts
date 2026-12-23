@@ -285,6 +285,18 @@ on('post', '/orders/pickup', (_, ctx) => {
   for (const it of (ctx.body.items as { product_id: string; quantity: number; notes?: string }[]) ?? []) db.addDetail(o, it.product_id, it.quantity, it.notes ?? null)
   return { message: 'Pedido creado.', order: o }
 })
+on('get', '/orders/:id/transfer-options', ([id]) =>
+  db.users
+    .filter((u) => typeof u.role === 'object' && u.role?.slug === 'waiter' && u.id !== findOrder(id).waiter_id)
+    .map((u) => ({ id: u.id, first_names: u.first_names, last_names: u.last_names, role: 'waiter', role_name: 'Mesero', open_tables: db.orders.filter((o) => o.table_id && o.waiter_id === u.id && ['pending', 'cooking', 'ready'].includes(o.status)).length })),
+)
+on('patch', '/orders/:id/transfer', ([id], { body }) => {
+  const o = findOrder(id)
+  const to = db.users.find((u) => u.id === body.waiter_id) ?? fail(400, 'Esa persona no puede atender mesas.', 'WAITER_NOT_AVAILABLE')
+  o.waiter_id = to!.id
+  o.waiter = { id: to!.id, first_names: to!.first_names ?? '', last_names: to!.last_names ?? '' }
+  return o
+})
 on('get', '/orders/:id', ([id]) => findOrder(id))
 on('post', '/orders/:id/items', ([id], { body }) => {
   const o = findOrder(id)
@@ -343,8 +355,8 @@ on('patch', '/orders/:id/close', ([id]) => {
 // --- Caja y facturas ---
 on('get', '/finance/cash-register/status', () =>
   db.cash.open
-    ? { is_open: true, isOpen: true, session: db.cash.session, ...db.cash.session, sales: { cash: 340, qr: 310, card: 0, total: 650 }, expected_in_drawer: 540, expected: { cash: 540, qr: 310, card: 0, total: 850 } }
-    : { is_open: false, isOpen: false, session: null },
+    ? { session_id: db.cash.session.id, ...db.cash.session, opened_by: 'Rosa', sales: { cash: 340, qr: 310, card: 0, total: 650 }, expected_in_drawer: 540, expected: { cash: 540, qr: 310, card: 0, total: 850 } }
+    : fail(404, 'Caja cerrada.', 'CASH_REGISTER_CLOSED'),
 )
 on('post', '/finance/cash-register/open', (_, { body }) => {
   db.cash.open = true
@@ -353,7 +365,7 @@ on('post', '/finance/cash-register/open', (_, { body }) => {
 })
 on('post', '/finance/cash-register/close', () => {
   db.cash.open = false
-  return { message: 'Caja cerrada.' }
+  return { ...db.cash.session, status: 'closed', closed_at: new Date().toISOString(), breakdown: [{ method: 'EFECTIVO', expected: 540, counted: 540, difference: 0 }] }
 })
 on('get', '/finance/cash-register/daily-shifts', () => [
   { id: 's-1', opened_at: new Date(Date.now() - 9 * 3600_000).toISOString(), closed_at: new Date(Date.now() - 4 * 3600_000).toISOString(), starting_cash: 200, closing_cash_count: 1180, difference: -20, status: 'closed', notes: null, openedBy: { first_names: 'Rosa', last_names: 'Flores' }, closedBy: { first_names: 'Rosa', last_names: 'Flores' }, breakdown: null },

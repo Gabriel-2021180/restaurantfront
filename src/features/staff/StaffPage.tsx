@@ -48,7 +48,7 @@ export default function StaffPage() {
       <PageHeader title={t('staffPage.title')} description={t('staffPage.subtitle')} />
       <DateRangePicker value={range} onChange={setRange} />
 
-      {visual.isError ? (
+      {visual.isError && !visual.data ? (
         <Panel><ErrorState error={visual.error} onRetry={() => void visual.refetch()} className="py-6" /></Panel>
       ) : (
         <StatGrid className="lg:grid-cols-3">
@@ -123,7 +123,7 @@ export default function StaffPage() {
         >
           {team.isLoading ? (
             <div className="px-5 pb-5"><Skeleton className="h-40 w-full" /></div>
-          ) : team.isError ? (
+          ) : team.isError && !team.data ? (
             <ErrorState error={team.error} onRetry={() => void team.refetch()} className="py-8" />
           ) : members.length === 0 ? (
             <EmptyState icon={Users} title={t('staffPage.noMembers')} className="py-8" />

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Bot, ChevronDown, History } from 'lucide-react'
 import { DateRangePicker } from '@/components/forms/DateRangePicker'
+import { ErrorState } from '@/components/page'
 import { Skeleton } from '@/components/ui/skeleton'
 import api from '@/lib/api/client'
 import { presetRange, type DateRange } from '@/lib/date-range'
@@ -22,12 +23,13 @@ export default function ShiftHistoryPage() {
   const [range, setRange] = useState<DateRange>(() => presetRange('week'))
   const [openId, setOpenId] = useState<string | null>(null)
 
-  const { data = [], isLoading } = useQuery({
+  const { data: shifts, isLoading, error, refetch } = useQuery({
     queryKey: ['finance', 'shifts', range],
     queryFn: async () => (await api.get<CashSession[]>('/finance/cash-register/daily-shifts', { params: range })).data,
     placeholderData: (prev) => prev,
   })
 
+  const data = useMemo(() => shifts ?? [], [shifts])
   const totals = useMemo(() => {
     const closed = data.filter((s) => s.status === 'closed')
     return {
@@ -44,7 +46,7 @@ export default function ShiftHistoryPage() {
           <h1 className="text-[28px] leading-tight font-semibold">Historial de cajas</h1>
           <p className="mt-1 text-muted-foreground">
             {totals.count} turno{totals.count === 1 ? '' : 's'}
-            {totals.withIssues > 0 ? ` · ${totals.withIssues} con diferencia` : ' · todos cuadraron'}
+            {!shifts ? '' : totals.withIssues > 0 ? ` · ${totals.withIssues} con diferencia` : ' · todos cuadraron'}
           </p>
         </div>
         <DateRangePicker value={range} onChange={setRange} />
@@ -63,6 +65,8 @@ export default function ShiftHistoryPage() {
               </li>
             ))}
           </ul>
+        ) : error && !shifts ? (
+          <ErrorState error={error} onRetry={() => void refetch()} />
         ) : data.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
             <History className="size-8 text-muted-foreground" />

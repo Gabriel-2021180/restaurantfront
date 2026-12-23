@@ -81,7 +81,7 @@ export default function DaySummaryPage() {
         )}
       </div>
 
-      {d.summary.isError && d.report.isError ? (
+      {d.summary.isError && d.report.isError && !d.report.data ? (
         <Panel>
           <ErrorState error={d.summary.error} onRetry={() => { void d.summary.refetch(); void d.report.refetch() }} />
         </Panel>
@@ -98,7 +98,7 @@ export default function DaySummaryPage() {
         <Panel title={t('daySummary.byMethod')} description={t('daySummary.byMethodHint')}>
           {d.report.isLoading ? (
             <Skeleton className="h-28 w-full" />
-          ) : d.report.isError ? (
+          ) : d.report.isError && !d.report.data ? (
             <ErrorState error={d.report.error} onRetry={() => void d.report.refetch()} className="py-6" />
           ) : !d.report.data?.breakdown.length ? (
             <EmptyState icon={Receipt} title={t('daySummary.noSales')} className="py-6" />
@@ -126,7 +126,7 @@ export default function DaySummaryPage() {
         <Panel title={t('dash.channels.title')} description={t('dash.channels.subtitle')}>
           {d.channels.isLoading ? (
             <Skeleton className="h-28 w-full" />
-          ) : d.channels.isError ? (
+          ) : d.channels.isError && !d.channels.data ? (
             <ErrorState error={d.channels.error} onRetry={() => void d.channels.refetch()} className="py-6" />
           ) : (
             <ul className="flex flex-col gap-3.5">
@@ -185,7 +185,7 @@ export default function DaySummaryPage() {
       >
         {d.shifts.isLoading ? (
           <div className="px-5 pb-5"><Skeleton className="h-16 w-full" /></div>
-        ) : d.shifts.isError ? (
+        ) : d.shifts.isError && !d.shifts.data ? (
           <ErrorState error={d.shifts.error} onRetry={() => void d.shifts.refetch()} className="py-6" />
         ) : !d.shifts.data?.length ? (
           <EmptyState icon={History} title={t('daySummary.noShifts')} className="py-8" />

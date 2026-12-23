@@ -959,6 +959,7 @@
     },
     "status": {
       "offline": "You are offline. Changes will be sent when you reconnect.",
+      "serverDown": "The server is not responding. What you see may be out of date.",
       "realtimeLost": "Reconnecting to the server…"
     },
     "credit": "Developed by",
@@ -1013,6 +1014,7 @@
     "needsCode": "This deal needs its code.",
     "comboOf": "Includes",
     "notFound": "We could not find this order.",
+    "loadError": "The order could not be opened.",
     "closed": "This order is already closed.",
     "sendShort": "Send",
     "sentBatch": "Batch {{n}} in the kitchen",
@@ -1022,7 +1024,17 @@
     "removeComboText": "The whole combo is removed with all its dishes.",
     "removeCodeTitle": "Remove code {{code}}?",
     "removeCodeText": "The discount no longer applies to this order.",
-    "alreadySent": "That batch is already in the kitchen."
+    "alreadySent": "That batch is already in the kitchen.",
+    "transfer": "Hand over",
+    "transferTitle": "Hand over {{place}}",
+    "transferHint": "The bill and kitchen orders stay the same. Only who serves it changes.",
+    "transferTables_one": "{{count}} open table",
+    "transferTables_other": "{{count}} open tables",
+    "transferEmpty": "No other teammate can serve tables.",
+    "transferConfirmTitle": "Hand over {{place}} to {{name}}?",
+    "transferConfirmText": "{{name}} will get the notice, the ready orders and the tip for this table.",
+    "transferred": "{{name}} is now serving {{place}}",
+    "notYoursNow": "Someone else is serving this table now."
   },
   "settings": {
     "title": "Settings",
@@ -1198,7 +1210,8 @@
       "deleted": "Table {{n}} moved to the trash",
       "occupied": "The table is occupied: close it before deleting."
     },
-    "edit": "Edit"
+    "edit": "Edit",
+    "noWaiter": "No waiter"
   },
   "reservationsPage": {
     "title": "Reservations",

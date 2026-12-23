@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import axios from 'axios'
 import { FileText, Lock } from 'lucide-react'
 import { PageFallback } from '@/components/layout/PageFallback'
+import { ErrorState } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import api from '@/lib/api/client'
 import { formatMoney, formatTime } from '@/lib/format'
@@ -45,6 +46,7 @@ export default function MyShiftPage() {
   const summary = useShiftSummary(Boolean(status.data))
 
   if (status.isLoading) return <PageFallback variant="dashboard" />
+  if (status.isError && !status.data) return <ErrorState error={status.error} onRetry={() => void status.refetch()} />
   if (!status.data) {
     return (
       <div className="page-enter mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center">

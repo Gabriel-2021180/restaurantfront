@@ -120,7 +120,7 @@ export default function CategoriesPage() {
       <Panel flush>
         {q.isLoading ? (
           <ul className="divide-y">{[0, 1, 2, 3].map((i) => <li key={i} className="px-5 py-4"><Skeleton className="h-5 w-48" /></li>)}</ul>
-        ) : q.isError ? (
+        ) : q.isError && !q.data ? (
           <ErrorState error={q.error} onRetry={() => void q.refetch()} />
         ) : !q.data?.length ? (
           <EmptyState icon={Layers} title={view === 'trash' ? t('productsPage.emptyTrash') : t('categoriesPage.empty')} description={view === 'active' ? t('categoriesPage.emptyHint') : undefined} />

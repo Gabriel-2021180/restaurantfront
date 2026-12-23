@@ -83,8 +83,10 @@ export function useRestockProduct() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ product, add, purchase_price }: { product: Product & { purchase_price?: number | null }; add: number; purchase_price?: number }) => {
+      // La API recibe el stock total: se lee justo antes para no perder lo vendido con el formulario abierto.
+      const current = (await api.get<Product>(`/menu/products/${product.id}`)).data
       const form = new FormData()
-      form.append('stock', String(Math.round(toNumber(product.stock) + add)))
+      form.append('stock', String(Math.round(toNumber(current.stock) + add)))
       if (purchase_price != null) form.append('purchase_price', purchase_price.toFixed(2))
       return (await api.patch<Product>(`/menu/products/${product.id}`, form)).data
     },

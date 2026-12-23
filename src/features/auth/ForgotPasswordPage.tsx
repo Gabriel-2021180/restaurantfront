@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { getErrorMessage } from '@/lib/api/client'
+import { getErrorMessage, isRejectedInput } from '@/lib/api/client'
 import { authApi } from './api'
 import { AuthHeading, FormError } from './AuthHeading'
 import { AuthLayout } from './AuthLayout'
@@ -35,7 +35,7 @@ export default function ForgotPasswordPage() {
     try {
       await fn()
     } catch (err) {
-      setError(fallback ?? getErrorMessage(err))
+      setError(fallback && isRejectedInput(err) ? fallback : getErrorMessage(err))
     } finally {
       setLoading(false)
     }

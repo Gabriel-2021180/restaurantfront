@@ -22,19 +22,29 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (IS_DEMO || !isAuthenticated || !userId) return
+    let sentToken: string | null = null
+    let connectedBefore = false
+    let rejections = 0
+    let retryTimer: number | undefined
+    let closed = false
     // La identidad sale solo del JWT. El token se lee en cada (re)conexión: dura 15 min y se renueva solo.
     // Los websockets no pasan por el rewrite del hosting de la web: VITE_SOCKET_URL apunta al proxy de la API.
     const s = io(import.meta.env.VITE_SOCKET_URL || new URL(currentApiBase(), window.location.origin).origin, {
-      auth: (cb) => cb({ token: session.getToken() }),
+      auth: (cb) => {
+        sentToken = session.getToken()
+        cb({ token: sentToken })
+      },
       transports: ['websocket'],
     })
     // Se publica al conectar: antes de eso no puede llegar ningún evento.
     s.on('connect', () => {
       setSocket(s)
       setConnected(true)
+      rejections = 0
+      // Tras un corte (celular bloqueado, wifi, token vencido) se pierden eventos: se recarga lo visible.
+      if (connectedBefore) void qc.invalidateQueries()
+      connectedBefore = true
     })
-    // Tras un corte (celular bloqueado, wifi) se pierden eventos: se recarga lo visible.
-    s.io.on('reconnect', () => void qc.invalidateQueries())
     // La API corta el socket si la sesión fue revocada (cerrar en todos, cambio de rol o correo).
     // Si el servidor corta, socket.io no reintenta solo: se reintenta para saber si fue por sesión revocada.
     s.on('disconnect', (reason) => {
@@ -43,14 +53,21 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     })
     s.on('connect_error', async (err) => {
       if (err.message !== 'UNAUTHORIZED') return
+      // Tras un rechazo del servidor socket.io no reintenta solo; con pausa, para no entrar en bucle.
+      const retry = (ms: number) => {
+        if (closed) return
+        window.clearTimeout(retryTimer)
+        retryTimer = window.setTimeout(() => s.connect(), ms)
+      }
+      rejections += 1
       // Primero se intenta renovar: puede ser solo el token de acceso vencido.
       let renewed
       try {
-        renewed = await session.refresh()
+        renewed = await session.refresh(sentToken)
       } catch {
-        return // servidor caído: socket.io reintenta solo, la sesión sigue
+        return retry(10_000) // servidor caído: la sesión sigue
       }
-      if (renewed) return void s.connect()
+      if (renewed) return retry(rejections > 1 ? 10_000 : 0)
       try {
         sessionStorage.setItem(AUTH_NOTICE_KEY, 'Tu sesión se cerró. Vuelve a ingresar.')
       } catch {
@@ -59,6 +76,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       logout()
     })
     return () => {
+      closed = true
+      window.clearTimeout(retryTimer)
       s.close()
       setSocket(null)
       setConnected(false)

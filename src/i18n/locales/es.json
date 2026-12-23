@@ -963,6 +963,7 @@
     },
     "status": {
       "offline": "Sin conexión. Los cambios se enviarán al reconectar.",
+      "serverDown": "El servidor no responde. Lo que ves puede no estar al día.",
       "realtimeLost": "Reconectando con el servidor…"
     },
     "credit": "Desarrollado por",
@@ -1017,6 +1018,7 @@
     "needsCode": "Esta promoción necesita su código.",
     "comboOf": "Incluye",
     "notFound": "No encontramos este pedido.",
+    "loadError": "No se pudo abrir el pedido.",
     "closed": "Este pedido ya está cerrado.",
     "sendShort": "Enviar",
     "sentBatch": "Tanda {{n}} en cocina",
@@ -1026,7 +1028,17 @@
     "removeComboText": "Se quita el combo completo con todos sus platos.",
     "removeCodeTitle": "¿Quitar el código {{code}}?",
     "removeCodeText": "El descuento deja de aplicarse a este pedido.",
-    "alreadySent": "Esa tanda ya está en cocina."
+    "alreadySent": "Esa tanda ya está en cocina.",
+    "transfer": "Ceder mesa",
+    "transferTitle": "Ceder {{place}}",
+    "transferHint": "La cuenta y lo enviado a cocina siguen igual. Solo cambia quién atiende.",
+    "transferTables_one": "{{count}} mesa abierta",
+    "transferTables_other": "{{count}} mesas abiertas",
+    "transferEmpty": "No hay otro compañero que pueda atender mesas.",
+    "transferConfirmTitle": "¿Ceder {{place}} a {{name}}?",
+    "transferConfirmText": "{{name}} recibirá el aviso, los pedidos listos y la propina de esta mesa.",
+    "transferred": "{{place}} ahora la atiende {{name}}",
+    "notYoursNow": "Esta mesa ahora la atiende otra persona."
   },
   "settings": {
     "title": "Configuración",
@@ -1202,7 +1214,8 @@
       "deleted": "Mesa {{n}} en la papelera",
       "occupied": "La mesa está ocupada: ciérrala antes de eliminarla."
     },
-    "edit": "Editar"
+    "edit": "Editar",
+    "noWaiter": "Sin mesero"
   },
   "reservationsPage": {
     "title": "Reservas",

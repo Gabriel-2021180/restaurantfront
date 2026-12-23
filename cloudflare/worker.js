@@ -4,6 +4,7 @@
  * - Todo lo demás son los archivos de la web (dist/), con fallback a index.html para las rutas del SPA.
  * Mismo origen para web y API: la cookie de sesión (httpOnly, SameSite=Strict) sigue funcionando.
  */
+import { appRelease } from './app-release.js'
 import { proxyApi } from './failover.js'
 
 export default {
@@ -12,6 +13,7 @@ export default {
     if (pathname.startsWith('/api/') || pathname.startsWith('/socket.io/') || pathname === '/__failover/status') {
       return proxyApi(request, env)
     }
+    if (pathname === '/app/version.json' || pathname === '/app/descargar') return appRelease(request, env)
     const res = await env.ASSETS.fetch(request)
     // Un archivo de /assets que ya no existe (versión anterior) no debe devolver la página principal:
     // con 404 la web detecta el cambio de versión y se recarga.

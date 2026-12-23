@@ -44,6 +44,7 @@ export function ProductEditor({ productId, onClose }: { productId: string | null
   const [rows, setRows] = useState<Row[]>([])
   const [fixedCost, setFixedCost] = useState('')
   const [stock, setStock] = useState('')
+  const [loadedStock, setLoadedStock] = useState<string | null>(null)
   const [purchase, setPurchase] = useState('')
   const [image, setImage] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
@@ -62,6 +63,7 @@ export function ProductEditor({ productId, onClose }: { productId: string | null
     setRows((d.recipeIngredients ?? []).map((r) => ({ key: nextKey(), supply_id: r.supply_id, quantity: String(toNumber(r.quantity)) })))
     setFixedCost(d.fixed_cost ? String(toNumber(d.fixed_cost)) : '')
     setStock(String(toNumber(d.stock)))
+    setLoadedStock(d.track_stock ? String(toNumber(d.stock)) : null)
     setPurchase(d.purchase_price ? String(toNumber(d.purchase_price)) : '')
     setPreview(d.image_url)
   }
@@ -103,7 +105,7 @@ export function ProductEditor({ productId, onClose }: { productId: string | null
       description,
       category_id: categoryId,
       track_stock: kind === 'resale',
-      stock: toNumber(stock),
+      stock: stock === loadedStock ? undefined : toNumber(stock),
       purchase_price: toNumber(purchase),
       fixed_cost: toNumber(fixedCost),
       ingredients,

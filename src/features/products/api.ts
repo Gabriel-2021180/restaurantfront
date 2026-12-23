@@ -18,6 +18,7 @@ export interface ProductInput {
   description: string
   category_id: string
   track_stock: boolean
+  /** Al editar, solo si se cambió: el stock leído al abrir puede estar viejo. */
   stock?: number
   purchase_price?: number
   fixed_cost?: number
@@ -52,7 +53,7 @@ function toForm(input: ProductInput) {
   f.append('category_id', input.category_id)
   f.append('track_stock', String(input.track_stock))
   if (input.track_stock) {
-    f.append('stock', String(Math.round(toNumber(input.stock))))
+    if (input.stock !== undefined) f.append('stock', String(Math.round(toNumber(input.stock))))
     f.append('purchase_price', toNumber(input.purchase_price).toFixed(2))
   } else {
     f.append('fixed_cost', toNumber(input.fixed_cost).toFixed(2))

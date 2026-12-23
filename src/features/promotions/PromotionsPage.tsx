@@ -3,6 +3,7 @@ import { ArchiveRestore, MoreHorizontal, Package, Pencil, Percent, Plus, Trash2 
 import { toast } from 'sonner'
 import { useAuth } from '@/app/providers/AuthProvider'
 import { confirm } from '@/components/feedback/confirm'
+import { ErrorState } from '@/components/page'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -97,7 +98,7 @@ function PromoRow({ promo, canManage, trashed, onEdit }: { promo: Promotion; can
           </div>
         )}
         {canManage && trashed && (
-          <Button variant="outline" size="sm" onClick={() => restore.mutate(promo.id, { onSuccess: () => toast.success('Promoción restaurada') })}>
+          <Button variant="outline" size="sm" onClick={() => restore.mutate(promo.id, { onSuccess: () => toast.success('Promoción restaurada'), onError: (e) => toast.error(getErrorMessage(e)) })} disabled={restore.isPending}>
             <ArchiveRestore /> Restaurar
           </Button>
         )}
@@ -124,7 +125,8 @@ export default function PromotionsPage() {
     return filter === 'all' ? data : data.filter((p) => p.kind === filter)
   }, [canManage, filter, all.data, trash.data, active.data])
 
-  const loading = canManage ? (filter === 'trash' ? trash.isLoading : all.isLoading) : active.isLoading
+  const source = canManage ? (filter === 'trash' ? trash : all) : active
+  const loading = source.isLoading
   const liveCount = (all.data ?? []).filter((p) => promoStatus(p) === 'live').length
 
   const openEditor = (p: Promotion | null) => {
@@ -188,6 +190,8 @@ export default function PromotionsPage() {
               </li>
             ))}
           </ul>
+        ) : source.isError && !source.data ? (
+          <ErrorState error={source.error} onRetry={() => void source.refetch()} />
         ) : list.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
             <Package className="size-8 text-muted-foreground" />

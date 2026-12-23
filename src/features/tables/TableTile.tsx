@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { HoverCard } from 'radix-ui'
-import { CalendarClock, ChefHat, Eye, Pencil, RotateCcw, Users } from 'lucide-react'
+import { CalendarClock, ChefHat, Eye, Pencil, RotateCcw, UserRound, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatElapsed, formatMoney, formatTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { groupLines, isSent } from '@/features/orders/utils'
 import type { Order } from '@/types/order'
 import type { DiningTable } from './api'
-import { STATE_STYLE, tileState, waiterName } from './tile-state'
+import { servedBy, STATE_STYLE, tileState, waiterName } from './tile-state'
 
 /** Detalle del pedido abierto: lo comparten la vista previa flotante (PC) y la hoja (celular). */
 export function OrderPreview({ order, compact }: { order: Order; compact?: boolean }) {
@@ -72,7 +72,9 @@ export function TableTile({ table, order, mine, manage, trashed, now, onOpen, on
   const state = tileState(table, order)
   const style = STATE_STYLE[state]
   const next = table.next_reservation
-  const items = order ? groupLines(order.details).reduce((s, g) => s + g.line.quantity, 0) : 0
+  const items = order ? groupLines(order.details).reduce((s, g) => s + g.line.quantity, 0) : (table.current_order?.items_count ?? 0)
+  const openedAt = order?.created_at ?? table.current_order?.created_at
+  const served = mine ? t('tablesPage.yours') : (servedBy(table, order).name ?? t('tablesPage.noWaiter'))
 
   let body: ReactNode
   if (manage && !trashed) {
@@ -106,9 +108,12 @@ export function TableTile({ table, order, mine, manage, trashed, now, onOpen, on
     body = (
       <div className="mt-auto flex items-end justify-between gap-2">
         <div className="min-w-0 text-[13px] leading-snug text-muted-foreground">
-          <p className="truncate">{mine ? t('tablesPage.yours') : (waiterName(order) ?? '—')}</p>
+          <p className={cn('flex items-center gap-1.5 font-medium', mine ? 'text-primary' : 'text-foreground')}>
+            <UserRound className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{served}</span>
+          </p>
           <p className="truncate">
-            {order ? formatElapsed(order.created_at, now) : t('tablesPage.items', { count: items })}
+            {openedAt ? formatElapsed(openedAt, now) : t('tablesPage.items', { count: items })}
           </p>
         </div>
         {order && (
@@ -139,7 +144,7 @@ export function TableTile({ table, order, mine, manage, trashed, now, onOpen, on
           data-main
           onClick={onOpen}
           className="absolute inset-0 z-0 cursor-pointer rounded-xl focus-visible:outline-offset-[-2px]"
-          aria-label={`${t('order.table', { n: table.table_number })}, ${label}${order ? `, ${formatMoney(order.total)}` : ''}`}
+          aria-label={`${t('order.table', { n: table.table_number })}, ${label}${order ? `, ${formatMoney(order.total)}` : ''}${table.status === 'occupied' ? `, ${mine ? served : t('order.waiter', { name: served })}` : ''}`}
         />
       )}
       <div className="pointer-events-none relative z-[1] flex flex-1 flex-col gap-2 p-3.5 pt-3">

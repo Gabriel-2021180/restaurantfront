@@ -7,7 +7,7 @@ import { useAuth } from '@/app/providers/AuthProvider'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { AUTH_NOTICE_KEY, getErrorCode } from '@/lib/api/client'
+import { AUTH_NOTICE_KEY, getErrorCode, isRejectedInput } from '@/lib/api/client'
 import { formatTime } from '@/lib/format'
 import { ROLE_HOME, getSystemRole } from '@/lib/roles'
 import { AuthLayout } from './AuthLayout'
@@ -51,7 +51,7 @@ export default function LoginPage() {
     }
     if (code === 'ACCOUNT_BANNED') return { locked: true, message: t('login.errors.banned') }
     if (code === 'TOO_MANY_REQUESTS' || (axios.isAxiosError(err) && err.response?.status === 429)) return { message: t('login.errors.tooMany') }
-    if (axios.isAxiosError(err) && !err.response) return { message: t('login.errors.network') }
+    if (axios.isAxiosError(err) && !isRejectedInput(err)) return { message: t('login.errors.network') }
     return { message: t('login.errors.invalid') }
   }
 

@@ -9,27 +9,30 @@ import { BrandingLiveUpdates, BrandingProvider } from '@/app/providers/BrandingP
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/sonner'
 import { ConfirmHost } from '@/components/feedback/confirm'
+import { ErrorBoundary } from '@/components/layout/ErrorBoundary'
 import { AppRouter } from '@/app/router'
 
 export default function App() {
   return (
-    <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
-          <BrandingProvider>
-            <AuthProvider>
-              <SocketProvider>
-                <BrandingLiveUpdates />
-                <TooltipProvider delayDuration={300}>
-                  <AppRouter />
-                  <Toaster />
-                  <ConfirmHost />
-                </TooltipProvider>
-              </SocketProvider>
-            </AuthProvider>
-          </BrandingProvider>
-        </ThemeProvider>
-      </QueryClientProvider>
-    </I18nextProvider>
+    <ErrorBoundary root>
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider>
+            <BrandingProvider>
+              <AuthProvider>
+                <SocketProvider>
+                  <BrandingLiveUpdates />
+                  <TooltipProvider delayDuration={300}>
+                    <AppRouter />
+                    <Toaster />
+                    <ConfirmHost />
+                  </TooltipProvider>
+                </SocketProvider>
+              </AuthProvider>
+            </BrandingProvider>
+          </ThemeProvider>
+        </QueryClientProvider>
+      </I18nextProvider>
+    </ErrorBoundary>
   )
 }

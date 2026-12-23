@@ -19,7 +19,7 @@ const compact = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10_000 ? 
 function Async<T>({ q, empty, height = 'h-56', children }: { q: UseQueryResult<T>; empty: (d: T) => boolean; height?: string; children: (d: T) => ReactNode }) {
   const { t } = useTranslation()
   if (q.isLoading) return <Skeleton className={`${height} w-full`} />
-  if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} className="py-8" />
+  if (q.isError && !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} className="py-8" />
   if (q.data === undefined || empty(q.data)) return <EmptyState icon={BarChart3} title={t('dash.empty')} description={t('dash.emptyHint')} className="py-8" />
   return <>{children(q.data)}</>
 }
@@ -57,7 +57,7 @@ export default function DashboardPage() {
       <AttentionPanel />
       <DateRangePicker value={range} onChange={setRange} />
 
-      {d.kpis.isError ? (
+      {d.kpis.isError && !d.kpis.data ? (
         <Panel>
           <ErrorState error={d.kpis.error} onRetry={() => void d.kpis.refetch()} className="py-6" />
         </Panel>

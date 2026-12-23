@@ -30,10 +30,15 @@ export function SupplyForm({ supply, onClose }: { supply: Supply | null; onClose
   const actions = useSupplyActions()
   const unit = supply?.unit ?? 'GRAMO'
   const u = { unit }
+  const [initial] = useState({
+    cost: supply ? String(Number(displayCost(supply).toFixed(2))) : '',
+    stock: supply ? String(toDisplay(u, supply.current_stock)) : '',
+    min: supply ? String(toDisplay(u, supply.min_stock_alert)) : '',
+  })
   const [name, setName] = useState(supply?.name ?? '')
-  const [cost, setCost] = useState(supply ? String(Number(displayCost(supply).toFixed(2))) : '')
-  const [stock, setStock] = useState(supply ? String(toDisplay(u, supply.current_stock)) : '')
-  const [min, setMin] = useState(supply ? String(toDisplay(u, supply.min_stock_alert)) : '')
+  const [cost, setCost] = useState(initial.cost)
+  const [stock, setStock] = useState(initial.stock)
+  const [min, setMin] = useState(initial.min)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const saving = actions.create.isPending || actions.update.isPending
   const unitLabel = isWeight(u) ? 'kg' : t('inventoryPage.unitShort')
@@ -60,7 +65,20 @@ export function SupplyForm({ supply, onClose }: { supply: Supply | null; onClose
       },
       onError: (err: unknown) => toast.error(getErrorMessage(err)),
     }
-    if (supply) actions.update.mutate({ id: supply.id, ...input }, done)
+    // Solo lo que se cambió: mandar el stock leído al abrir borraría lo vendido mientras tanto.
+    if (supply) {
+      const { cost_per_unit, current_stock, min_stock_alert } = input
+      actions.update.mutate(
+        {
+          id: supply.id,
+          name: input.name,
+          ...(cost !== initial.cost && { cost_per_unit }),
+          ...(stock !== initial.stock && { current_stock }),
+          ...(min !== initial.min && { min_stock_alert }),
+        },
+        done,
+      )
+    }
     else actions.create.mutate(input, done)
   }
 
@@ -80,7 +98,7 @@ export function SupplyForm({ supply, onClose }: { supply: Supply | null; onClose
     >
       <form id="supply-form" onSubmit={submit} noValidate className="flex flex-col gap-5 pt-1">
         <Field id="sup-name" label={t('inventoryPage.form.name')} error={errors.name}>
-          <Input id="sup-name" value={name} maxLength={120} autoFocus={!supply} onChange={(e) => setName(e.target.value)} placeholder={t('inventoryPage.form.namePlaceholder')} aria-invalid={!!errors.name} />
+          <Input id="sup-name" value={name} maxLength={100} autoFocus={!supply} onChange={(e) => setName(e.target.value)} placeholder={t('inventoryPage.form.namePlaceholder')} aria-invalid={!!errors.name} />
         </Field>
         <Field id="sup-cost" label={t('inventoryPage.form.cost', { unit: unitLabel })} error={errors.cost} hint={t('inventoryPage.form.costHint')}>
           <MoneyInput id="sup-cost" value={cost} onValueChange={setCost} aria-invalid={!!errors.cost} />

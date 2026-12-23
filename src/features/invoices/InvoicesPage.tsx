@@ -108,7 +108,7 @@ function InvoiceDetail({ id, canVoid, onClose }: { id: string; canVoid: boolean;
     >
       {detail.isLoading ? (
         <Skeleton className="h-96 w-full" />
-      ) : detail.isError ? (
+      ) : detail.isError && !detail.data ? (
         <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
       ) : voiding ? (
         <div className="flex flex-col gap-4 pt-1">
@@ -202,7 +202,7 @@ export default function InvoicesPage() {
               <li key={i} className="flex items-center gap-4 px-5 py-4"><div className="flex flex-1 flex-col gap-2"><Skeleton className="h-4 w-44" /><Skeleton className="h-3 w-60" /></div><Skeleton className="h-5 w-20" /></li>
             ))}
           </ul>
-        ) : list.isError ? (
+        ) : list.isError && !list.data ? (
           <ErrorState error={list.error} onRetry={() => void list.refetch()} />
         ) : rows.length === 0 ? (
           <EmptyState icon={FileText} title={query ? t('inventoryPage.noMatch') : t('invoicesPage.empty')} description={!query ? t('invoicesPage.emptyHint') : undefined} />

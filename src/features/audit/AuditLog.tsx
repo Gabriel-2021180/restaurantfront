@@ -187,7 +187,7 @@ export function AuditLog({ range }: { range: DateRange }) {
 
         {log.isLoading ? (
           <div className="flex flex-col gap-3 py-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
-        ) : log.isError ? (
+        ) : log.isError && !log.data ? (
           <ErrorState error={log.error} onRetry={() => void log.refetch()} className="py-6" />
         ) : events.length === 0 ? (
           <EmptyState icon={Activity} title="Sin actividad con estos filtros" description="Prueba con otro tipo, persona o rango de fechas." className="py-8" />

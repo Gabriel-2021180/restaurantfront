@@ -26,6 +26,8 @@ type Listener = (state: { token: string | null; user: User | null }) => void
 
 let token: string | null = null
 let expiresAt = 0
+/** Token que la API ya rechazó (cambio de rol, sesión revocada): no sirve aunque no haya vencido. */
+let rejected: string | null = null
 let user: User | null = null
 let refreshTimer: number | undefined
 let inflight: Promise<SessionPayload | null> | null = null
@@ -35,7 +37,7 @@ const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastCh
 let apiBase = '/api/v1'
 let adapter: AxiosAdapter | undefined
 /** Cliente sin interceptores: el refresh no puede depender del propio refresh. */
-const raw = () => axios.create({ baseURL: apiBase, withCredentials: true, ...(adapter ? { adapter } : {}) })
+const raw = () => axios.create({ baseURL: apiBase, withCredentials: true, timeout: 45_000, ...(adapter ? { adapter } : {}) })
 
 function emit() {
   for (const l of listeners) l({ token, user })
@@ -93,7 +95,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 async function doRefresh(): Promise<SessionPayload | null> {
   // Otra pestaña pudo renovar mientras esperábamos el turno: se usa ese token.
-  if (token && expiresAt - Date.now() > REFRESH_LEAD_MS * 2) return { access_token: token, user: user! }
+  if (token && token !== rejected && expiresAt - Date.now() > REFRESH_LEAD_MS * 2) return { access_token: token, user: user! }
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const { data } = await raw().post<SessionPayload>('/auth/refresh')
@@ -142,8 +144,12 @@ export const session = {
     user = next
     emit()
   },
-  /** Pide un token nuevo con la cookie. Una sola petición a la vez, en esta y en las demás pestañas. */
-  refresh(): Promise<SessionPayload | null> {
+  /**
+   * Pide un token nuevo con la cookie. Una sola petición a la vez, en esta y en las demás pestañas.
+   * `rejectedToken`: el que la API acaba de rechazar, para no volver a usarlo.
+   */
+  refresh(rejectedToken?: string | null): Promise<SessionPayload | null> {
+    if (rejectedToken) rejected = rejectedToken
     if (!inflight) {
       const run = () => doRefresh()
       const locked: Promise<SessionPayload | null> = navigator.locks ? navigator.locks.request('resto-admin-refresh', () => run()).then((r) => r) : run()

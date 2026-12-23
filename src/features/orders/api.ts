@@ -18,6 +18,36 @@ export function useOrder(id: string | undefined) {
   })
 }
 
+export interface TransferOption {
+  id: string
+  first_names: string
+  last_names: string
+  role: string
+  role_name: string
+  open_tables: number
+}
+
+/** Compañeros a los que se les puede ceder la mesa. */
+export function useTransferOptions(orderId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['orders', orderId, 'transfer-options'],
+    queryFn: async () => (await api.get<TransferOption[]>(`/orders/${orderId}/transfer-options`)).data,
+    enabled,
+    staleTime: 0,
+  })
+}
+
+export function useTransferOrder(orderId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (waiterId: string) => (await api.patch<Order>(`/orders/${orderId}/transfer`, { waiter_id: waiterId })).data,
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['tables'] })
+      void qc.invalidateQueries({ queryKey: ['orders', 'active'] })
+    },
+  })
+}
+
 export type AddItemInput =
   | { product_id: string; quantity: number; notes?: string | null }
   | { promotion_id: string; quantity: number; notes?: string | null }

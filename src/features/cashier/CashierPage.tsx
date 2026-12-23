@@ -4,11 +4,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, Lock, Receipt } from 'lucide-react'
 import { useSocketEvent } from '@/app/providers/SocketProvider'
 import { PageFallback } from '@/components/layout/PageFallback'
+import { ErrorState } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { placeName } from '@/features/orders/utils'
 import { formatElapsed, formatMoney, formatTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import type { CashStatus } from '@/types/finance'
 import type { Order } from '@/types/order'
 import { cashKeys, useCashStatus, usePaymentQueue } from './api'
 import { CheckoutSheet } from './CheckoutSheet'
@@ -17,14 +19,31 @@ import { CloseRegisterDialog, OpenRegisterPanel } from './RegisterPanels'
 type Tab = 'dine_in' | 'pickup'
 
 export default function CashierPage() {
+  const status = useCashStatus()
+  // Copia del turno que se está cerrando: al cerrarse, el estado pasa a "cerrada" y el resultado debe seguir a la vista.
+  const [closing, setClosing] = useState<CashStatus | null>(null)
+
+  if (status.isLoading) return <PageFallback variant="list" />
+  return (
+    <>
+      {status.data ? (
+        <OpenRegister status={status.data} onClose={() => setClosing(status.data ?? null)} />
+      ) : status.isError && status.data === undefined ? (
+        <ErrorState error={status.error} onRetry={() => void status.refetch()} />
+      ) : (
+        <OpenRegisterPanel />
+      )}
+      {closing && <CloseRegisterDialog status={closing} open onOpenChange={(o) => !o && setClosing(null)} />}
+    </>
+  )
+}
+
+function OpenRegister({ status: s, onClose }: { status: CashStatus; onClose: () => void }) {
   const { t, i18n } = useTranslation()
   const qc = useQueryClient()
-  const status = useCashStatus()
-  const isOpen = Boolean(status.data)
-  const queue = usePaymentQueue(isOpen)
+  const queue = usePaymentQueue(true)
   const [tab, setTab] = useState<Tab>('dine_in')
   const [selected, setSelected] = useState<Order | null>(null)
-  const [closing, setClosing] = useState(false)
 
   const refreshQueue = useCallback(() => void qc.invalidateQueries({ queryKey: cashKeys.queue }), [qc])
   useSocketEvent('notification', refreshQueue)
@@ -35,10 +54,6 @@ export default function CashierPage() {
     return { dine_in: all.filter((o) => o.table_id), pickup: all.filter((o) => !o.table_id) }
   }, [queue.data])
 
-  if (status.isLoading) return <PageFallback variant="list" />
-  if (!status.data) return <OpenRegisterPanel />
-
-  const s = status.data
   const list = groups[tab]
 
   return (
@@ -51,7 +66,7 @@ export default function CashierPage() {
             {s.opened_by && ` por ${s.opened_by}`} · en caja {formatMoney(s.expected.cash)}
           </p>
         </div>
-        <Button variant="outline" onClick={() => setClosing(true)}>
+        <Button variant="outline" onClick={onClose}>
           <Lock /> Cerrar caja
         </Button>
       </div>
@@ -114,6 +129,8 @@ export default function CashierPage() {
                 </li>
               ))}
             </ul>
+          ) : queue.isError && !queue.data ? (
+            <ErrorState error={queue.error} onRetry={() => void queue.refetch()} />
           ) : list.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
               <Receipt className="size-8 text-muted-foreground" />
@@ -151,7 +168,6 @@ export default function CashierPage() {
       </div>
 
       <CheckoutSheet order={selected} onClose={() => setSelected(null)} />
-      <CloseRegisterDialog status={s} open={closing} onOpenChange={setClosing} />
     </div>
   )
 }

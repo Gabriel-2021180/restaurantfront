@@ -124,6 +124,8 @@ function ActiveCard({ order, now }: { order: Order; now: number }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const qc = useQueryClient()
+  // La comanda es de quien toma pedidos; el cajero no puede enviar a cocina (la API lo rechaza).
+  const canOpen = useAuth().hasRole(['admin', 'waiter'])
   const groups = groupLines(order.details)
   const pending = order.details.filter((d) => isSent(d) && !d.ready_at).length
   const ready = order.details.length > 0 && order.details.every((d) => !isSent(d) || d.ready_at)
@@ -171,7 +173,7 @@ function ActiveCard({ order, now }: { order: Order; now: number }) {
       </ul>
       <div className="flex items-center gap-2 border-t p-2">
         <span className="flex-1 pl-2 font-display text-lg font-semibold tabular-nums">{formatMoney(order.total)}</span>
-        <Button variant="outline" size="sm" onClick={() => navigate(`/orders/${order.id}`)}>{t('pickupPage.open')}</Button>
+        {canOpen && <Button variant="outline" size="sm" onClick={() => navigate(`/orders/${order.id}`)}>{t('pickupPage.open')}</Button>}
         {order.status !== 'pending_payment' && (
           <Button size="sm" onClick={() => void sendToCash()} disabled={toCash.isPending}>
             {toCash.isPending ? <LoaderCircle className="animate-spin" /> : <Receipt />} {t('pickupPage.toCash')}
@@ -252,6 +254,8 @@ export default function PickupPage() {
           action: canCharge ? { label: t('tablesPage.goToCash'), onClick: () => navigate('/cashier') } : undefined,
         })
       } else toast.error(getErrorMessage(err))
+      // Si se cortó la conexión, el pedido pudo haberse creado: se relee la lista de activos.
+      refresh()
     },
   })
 
@@ -309,7 +313,7 @@ export default function PickupPage() {
         </div>
       ) : active.isLoading ? (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <li key={i} className="rounded-xl border bg-card p-4"><Skeleton className="h-5 w-32" /><Skeleton className="mt-3 h-16 w-full" /></li>)}</ul>
-      ) : active.isError ? (
+      ) : active.isError && !active.data ? (
         <div className="rounded-xl border bg-card"><ErrorState error={active.error} onRetry={() => void active.refetch()} /></div>
       ) : !active.data?.length ? (
         <div className="rounded-xl border bg-card">

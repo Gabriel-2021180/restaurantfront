@@ -326,7 +326,7 @@ export default function ReservationsPage() {
 
       {list.isLoading ? (
         <ListSkeleton />
-      ) : list.isError ? (
+      ) : list.isError && !list.data ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border bg-card px-6 py-12 text-center">
           <AlertTriangle className="size-8 text-warning" />
           <p className="font-semibold">{t('reservationsPage.loadError')}</p>

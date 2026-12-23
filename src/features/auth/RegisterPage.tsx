@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { getErrorMessage } from '@/lib/api/client'
+import { getErrorMessage, isRejectedInput } from '@/lib/api/client'
 import { authApi, type InviteInfo } from './api'
 import { AuthHeading, FormError } from './AuthHeading'
 import { AuthLayout } from './AuthLayout'
@@ -64,7 +64,8 @@ export default function RegisterPage() {
     void run(async () => {
       try {
         setInvite(await authApi.validateInvite(inviteCode.trim()))
-      } catch {
+      } catch (err) {
+        if (!isRejectedInput(err)) throw err
         throw new Error(t('register.invalidOrExpiredCode'))
       }
       goTo(2)

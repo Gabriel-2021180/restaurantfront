@@ -114,7 +114,7 @@ export default function TipsPage() {
           { value: 'month', label: t('tipsPage2.month') },
         ]}
       />
-      {stats.isError ? (
+      {stats.isError && !stats.data ? (
         <Panel><ErrorState error={stats.error} onRetry={() => void stats.refetch()} className="py-6" /></Panel>
       ) : (
         <StatGrid className="lg:grid-cols-3">
@@ -127,7 +127,7 @@ export default function TipsPage() {
       <Panel flush title={t('tipsPage2.pending')} description={t('tipsPage2.pendingHint')}>
         {pending.isLoading ? (
           <div className="px-5 pb-5"><Skeleton className="h-16 w-full" /></div>
-        ) : pending.isError ? (
+        ) : pending.isError && !pending.data ? (
           <ErrorState error={pending.error} onRetry={() => void pending.refetch()} className="py-6" />
         ) : !pending.data?.length ? (
           <EmptyState icon={HandCoins} title={t('tipsPage2.noPending')} className="py-8" />

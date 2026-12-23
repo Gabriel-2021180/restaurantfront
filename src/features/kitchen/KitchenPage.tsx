@@ -276,7 +276,7 @@ export default function KitchenPage() {
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" aria-busy="true">
           {[0, 1, 2].map((i) => <li key={i} className="rounded-xl border bg-card p-4"><Skeleton className="h-6 w-32" /><Skeleton className="mt-4 h-24 w-full" /><Skeleton className="mt-4 h-12 w-full" /></li>)}
         </ul>
-      ) : orders.isError ? (
+      ) : orders.isError && !orders.data ? (
         <div className="rounded-xl border bg-card"><ErrorState error={orders.error} onRetry={() => void orders.refetch()} /></div>
       ) : list.length === 0 ? (
         <div className="rounded-xl border bg-card"><EmptyState icon={ChefHat} title={t('kitchenPage.empty')} description={t('kitchenPage.emptyHint')} /></div>

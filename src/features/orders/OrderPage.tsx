@@ -4,14 +4,16 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Lock } from 'lucide-react'
 import { toast } from 'sonner'
+import { useAuth } from '@/app/providers/AuthProvider'
 import { useSocketEvent } from '@/app/providers/SocketProvider'
 import { confirm } from '@/components/feedback/confirm'
 import { PageFallback } from '@/components/layout/PageFallback'
+import { ErrorState } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useCategoriesQuery, useProductsQuery } from '@/features/menu/api'
 import { useActivePromotions } from '@/features/promotions/api'
-import { getErrorCode, getErrorMessage } from '@/lib/api/client'
+import { getErrorCode, getErrorMessage, isRejectedInput } from '@/lib/api/client'
 import { formatElapsed } from '@/lib/format'
 import type { ActivePromotion, Product } from '@/types/menu'
 import { AddItemDialog, type AddTarget } from './AddItemDialog'
@@ -19,6 +21,7 @@ import { orderKeys, useOrder, useOrderActions, type AddItemInput } from './api'
 import { MenuPanel } from './MenuPanel'
 import { OrderBar } from './OrderBar'
 import { TicketPanel } from './TicketPanel'
+import { TransferTable } from './TransferTable'
 import { orderSummary, placeName } from './utils'
 
 const CLOSED = ['pending_payment', 'billed', 'completed', 'cancelled', 'merged']
@@ -28,7 +31,8 @@ export default function OrderPage() {
   const { orderId = '' } = useParams()
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const { data: order, isLoading, isError } = useOrder(orderId)
+  const { user, hasRole } = useAuth()
+  const { data: order, isLoading, error, refetch } = useOrder(orderId)
   const products = useProductsQuery()
   const categories = useCategoriesQuery()
   const promotions = useActivePromotions()
@@ -98,10 +102,23 @@ export default function OrderPage() {
   }
 
   if (isLoading) return <PageFallback />
-  if (isError || !order) {
+  // La cedieron mientras estaba en pantalla: ya no es suya.
+  if (error && getErrorCode(error) === 'NOT_ORDER_OWNER') {
     return (
       <div className="flex flex-col items-center gap-4 py-20 text-center">
-        <p className="font-semibold">{t('order.notFound')}</p>
+        <p className="font-semibold">{t('order.notYoursNow')}</p>
+        <Button variant="outline" asChild>
+          <Link to="/tables">{t('order.back')}</Link>
+        </Button>
+      </div>
+    )
+  }
+  // Con el pedido ya en pantalla, una relectura fallida no lo quita.
+  if (!order) {
+    const missing = !error || (isRejectedInput(error) && getErrorCode(error) !== 'MISSING_PERMISSION')
+    return (
+      <div className="flex flex-col items-center gap-4 py-20 text-center">
+        {missing ? <p className="font-semibold">{t('order.notFound')}</p> : <ErrorState error={error} title={t('order.loadError')} onRetry={() => void refetch()} className="py-0" />}
         <Button variant="outline" asChild>
           <Link to="/tables">{t('order.back')}</Link>
         </Button>
@@ -113,6 +130,8 @@ export default function OrderPage() {
   const closed = CLOSED.includes(order.status)
   const summary = orderSummary(order)
   const backTo = order.table ? '/tables' : '/pickup'
+  const isAdmin = hasRole(['admin', 'super-admin'])
+  const canTransfer = !closed && !!order.table && (isAdmin || String(order.waiter_id) === String(user?.id))
   const waiterName = [order.waiter?.first_names, order.waiter?.last_names].filter(Boolean).join(' ')
 
   const send = () => {
@@ -215,6 +234,13 @@ export default function OrderPage() {
             {waiterName && ` · ${t('order.waiter', { name: waiterName })}`}
           </p>
         </div>
+        {canTransfer && (
+          <TransferTable
+            orderId={orderId}
+            place={place}
+            onDone={(to) => (isAdmin || String(to.id) === String(user?.id) ? void refetch() : navigate(backTo, { replace: true }))}
+          />
+        )}
       </header>
 
       {closed ? (

@@ -179,7 +179,7 @@ export default function ProductsPage() {
             </li>
           ))}
         </ul>
-      ) : q.isError ? (
+      ) : q.isError && !q.data ? (
         <div className="rounded-xl border bg-card"><ErrorState error={q.error} onRetry={() => void q.refetch()} /></div>
       ) : list.length === 0 ? (
         <div className="rounded-xl border bg-card">

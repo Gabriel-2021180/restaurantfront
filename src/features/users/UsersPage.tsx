@@ -192,7 +192,7 @@ export default function UsersPage() {
       <Panel flush>
         {users.isLoading ? (
           <ul className="divide-y">{[0, 1, 2, 3].map((i) => <li key={i} className="flex items-center gap-3 px-5 py-4"><Skeleton className="size-9 rounded-full" /><div className="flex flex-col gap-2"><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-52" /></div></li>)}</ul>
-        ) : users.isError ? (
+        ) : users.isError && !users.data ? (
           <ErrorState error={users.error} onRetry={() => void users.refetch()} />
         ) : rows.length === 0 ? (
           <EmptyState icon={Users} title={query || filter !== 'all' ? t('inventoryPage.noMatch') : t('usersPage.empty')} />

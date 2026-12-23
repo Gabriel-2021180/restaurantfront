@@ -238,7 +238,7 @@ export default function InventoryPage() {
       <Panel flush>
         {active.isLoading ? (
           <ListSkeleton />
-        ) : active.isError ? (
+        ) : active.isError && !active.data ? (
           <ErrorState error={active.error} onRetry={() => void active.refetch()} />
         ) : tab === 'raw' ? (
           raw.length === 0 ? (

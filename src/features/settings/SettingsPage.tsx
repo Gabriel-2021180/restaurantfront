@@ -182,7 +182,7 @@ export default function SettingsPage() {
 
   if (config.isLoading || branding.isLoading) return <SettingsSkeleton />
 
-  if (config.isError) {
+  if (config.isError && !config.data) {
     return (
       <div className="mx-auto flex max-w-md flex-col items-center gap-3 py-16 text-center">
         <AlertTriangle className="size-8 text-warning" />
@@ -230,7 +230,7 @@ export default function SettingsPage() {
 
         <form id="settings-form" onSubmit={onSubmit} noValidate className="min-w-0 rounded-xl border bg-card px-5 py-8 md:px-8">
           <Section id="identity" title={t('settings.nav.identity')} description={t('settings.identity.description')}>
-            {branding.isError ? (
+            {branding.isError && !branding.data ? (
               <p className="rounded-lg bg-secondary px-4 py-3 text-sm text-muted-foreground">{t('settings.identity.unavailable')}</p>
             ) : (
               <BrandingSection

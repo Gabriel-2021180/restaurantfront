@@ -16,7 +16,7 @@ import type { Order } from '@/types/order'
 import { useActiveOrders, useOpenTable, useTableAdmin, useTablesLive, useTablesQuery, useTablesTrash, type DiningTable } from './api'
 import { TableFormDialog } from './TableFormDialog'
 import { OrderPreview, TableTile } from './TableTile'
-import { tileState, waiterName, type TileState } from './tile-state'
+import { servedBy, tileState, type TileState } from './tile-state'
 
 type Filter = 'all' | 'free' | 'busy' | 'reserved' | 'mine' | 'trash'
 
@@ -102,8 +102,9 @@ export default function TablesPage() {
   function goToOrder(tb: DiningTable) {
     const o = orderOf(tb)
     if (!tb.current_order_id) return
-    if (o && !isAdmin && o.waiter_id && !isMine(o)) {
-      toast.info(t('tablesPage.notYours', { name: waiterName(o) ?? t('tablesPage.anotherWaiter') }))
+    const waiter = servedBy(tb, o)
+    if (!isAdmin && waiter.id && waiter.id !== String(user?.id)) {
+      toast.info(t('tablesPage.notYours', { name: waiter.name ?? t('tablesPage.anotherWaiter') }))
       return
     }
     navigate(`/orders/${tb.current_order_id}`)
@@ -224,7 +225,7 @@ export default function TablesPage() {
 
       {tables.isLoading || (filter === 'trash' && trash.isLoading) ? (
         <TablesSkeleton />
-      ) : tables.isError ? (
+      ) : tables.isError && !tables.data ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border bg-card px-6 py-14 text-center">
           <AlertTriangle className="size-8 text-warning" />
           <p className="font-semibold">{t('tablesPage.loadError')}</p>

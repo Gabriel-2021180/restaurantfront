@@ -62,7 +62,7 @@ guardar() {
   local lista ultimo
   identidad
   ultimo="$(git tag -l 'v[0-9]*' | mayor)"
-  lista="$(git log --no-merges --format='- %s' ${ultimo:+"$ultimo.."}HEAD | head -30)"
+  lista="$(git log --no-merges -30 --format='- %s' ${ultimo:+"$ultimo.."}HEAD)"
   git diff --quiet || git commit -qam "Version $VERSION"
   git tag "$VERSION"; git push -q origin "refs/tags/$VERSION"
   if [ -n "${PAQUETE:-}" ]; then

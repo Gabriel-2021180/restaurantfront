@@ -1,63 +1,79 @@
-# Pone en producción una versión. Se puede usar desde el celular:
-# GitHub > Actions > publicar > Run workflow.
-#   publicar : prueba develop, le pone número de versión y lo pasa a main (main se despliega solo).
-#   volver   : deja main igual a una versión anterior (por ejemplo v1.0.0), sin borrar historial.
-name: publicar
+# Instala en Cloudflare el paquete guardado de un build de la web, sin volver a compilar.
+# Lo inicia el panel "despliegues" después de aprobar. No usarlo a mano: se salta Aprobadores.
+name: deploy
+run-name: deploy ${{ inputs.version }}
 
 on:
   workflow_dispatch:
     inputs:
-      accion: { type: choice, options: [publicar, volver], default: publicar, description: 'Qué hacer' }
-      cambio: { type: choice, options: [patch, minor, major], default: patch, description: 'patch = arreglo, minor = función nueva, major = cambio grande' }
-      version: { description: 'Solo para volver: versión anterior, por ejemplo v1.0.0', required: false }
+      version: { required: true, description: 'Build aprobado, por ejemplo v1.2.1' }
+      sha: { required: true, description: 'Commit del build aprobado' }
 
-permissions: { contents: write }
-concurrency: { group: publicar, cancel-in-progress: false }
+permissions: { contents: read }
+concurrency: { group: deploy, cancel-in-progress: false }
+
+env:
+  VERSION: ${{ inputs.version }}
+  SHA: ${{ inputs.sha }}
 
 jobs:
-  probar:
-    if: inputs.accion == 'publicar'
-    uses: ./.github/workflows/pruebas.yml
-    with: { ref: develop }
-
-  publicar:
-    needs: probar
-    if: always() && (inputs.accion == 'volver' || needs.probar.result == 'success')
+  instalar:
+    name: 1. Instalar
+    outputs: { instalado: "${{ steps.cf.outputs.instalado }}" }
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-        with: { fetch-depth: 0, ref: "${{ inputs.accion == 'publicar' && 'develop' || 'main' }}" }
-      - uses: actions/setup-node@v5
-        with: { node-version: 22 }
-      - name: Preparar la versión
-        env: { ACCION: '${{ inputs.accion }}', CAMBIO: '${{ inputs.cambio }}', VERSION: '${{ inputs.version }}', PRODUCCION: 'https://resto-admin.restoadmin.workers.dev' }
+        with: { fetch-depth: 0 }
+      - run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Falta el secreto CLOUDFLARE_API_TOKEN en restaurantfront."; exit 1; }
+          bash .github/version.sh comprobar
+          mkdir /tmp/web && gh release download "$VERSION" -p web.tgz -O - | tar -xz -C /tmp/web
+          test "$(jq -r .version /tmp/web/dist/version.json)" = "${VERSION#v}"
+        env:
+          REQUIERE: https://resto-admin.restoadmin.workers.dev/api/v1/health/db
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - id: cf
         run: |
-          git config user.name "$GITHUB_ACTOR"
-          git config user.email "$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com"
-          if [ "$ACCION" = publicar ]; then
-            # Lo único que main puede tener de más son los "Volver a": no deben deshacer lo nuevo.
-            extra="$(git log --no-merges --format=%s HEAD..origin/main | grep -v '^Volver a v' || true)"
-            [ -z "$extra" ] || { echo "::error::main tiene cambios que no están en develop: $extra"; exit 1; }
-            git merge -s ours --no-edit origin/main
-            # La base va primero: no se publica una API que necesite una base más nueva.
-            need="$(node -p "require('./package.json').dbVersion || ''")"
-            if [ -n "$need" ]; then
-              have="$(curl -fsS -m 60 "$PRODUCCION/api/v1/health/db" | jq -r '.dbVersion // "0.0.0"')"
-              [ "$(printf '%s\n' "$need" "$have" | sort -V | head -1)" = "$need" ] ||
-                { echo "::error::La base en producción es $have y esta API necesita $need. Despliega primero restaurant-db."; exit 1; }
-            fi
-            v="$(npm version "$CAMBIO" --no-git-tag-version)"
-            git commit -qam "Version $v"
-            git tag "$v"
-            git push --atomic origin HEAD:develop HEAD:main "$v"
-            echo "Publicada $v" >> "$GITHUB_STEP_SUMMARY"
-          else
-            [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Escribe una versión como v1.0.0"; exit 1; }
-            git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null || { echo "::error::No existe $VERSION"; git tag; exit 1; }
-            git read-tree -u --reset "$VERSION"
-            git checkout -q HEAD -- .github   # los pipelines no retroceden
-            git commit -qm "Volver a $VERSION" || { echo "Producción ya está en $VERSION"; exit 0; }
-            git push origin HEAD:main
-            echo "Producción volvió a $VERSION" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          npx --yes wrangler@4 deploy --message "$VERSION"
+          echo "instalado=si" >> "$GITHUB_OUTPUT"
+        working-directory: /tmp/web
+        env: { CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' }
+      - run: bash .github/version.sh esperar
+        env: { SALUD: 'https://resto-admin.restoadmin.workers.dev/version.json', ESPERA: '180' }
+
+  revisar:
+    name: 2. Revisar producción
+    needs: instalar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/version.sh revisar
+        env:
+          RUTAS: |
+            200 https://resto-admin.restoadmin.workers.dev/
+            200 https://resto-admin.restoadmin.workers.dev/login
+            200 https://resto-admin.restoadmin.workers.dev/api/v1/health/db
+
+  registrar:
+    name: 3. Registrar en main
+    needs: revisar
+    permissions: { contents: write }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - run: bash .github/version.sh registrar
+
+  deshacer:
+    name: Volver a la anterior
+    needs: [instalar, revisar]
+    if: failure() && needs.instalar.outputs.instalado == 'si'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: npx --yes wrangler@4 rollback --name resto-admin --yes --message "$VERSION fallo"
+        env: { CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' }

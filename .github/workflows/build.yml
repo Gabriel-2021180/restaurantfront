@@ -1,0 +1,83 @@
+# Prueba y compila la web, y guarda el paquete listo para instalar.
+# Un build no toca producción: queda guardado con su número y se instala desde el panel
+# de despliegues, después de aprobar.
+name: build
+
+on:
+  push:
+    branches: [develop]
+
+permissions: { contents: read }
+concurrency: { group: build, cancel-in-progress: false }
+
+jobs:
+  numero:
+    name: 0. Número
+    outputs: { nuevo: "${{ steps.n.outputs.nuevo }}", etiqueta: "${{ steps.n.outputs.etiqueta }}" }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - id: n
+        run: bash .github/version.sh numero
+
+  codigo:
+    name: 1. Código
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx eslint .
+
+  pruebas:
+    name: 2. Pruebas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node --test cloudflare/*.test.js
+
+  compilar:
+    name: 3. Compilar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: bash .github/version.sh numero
+      - run: npm run build
+      - run: npx --yes wrangler@4 deploy --dry-run
+      # Todo lo que se instala: la web compilada, el Worker y su configuración.
+      - run: tar -czf web.tgz dist cloudflare wrangler.jsonc
+      - uses: actions/upload-artifact@v4
+        with: { name: paquete, path: web.tgz, retention-days: 1, if-no-files-found: error }
+
+  guardar:
+    name: 4. Guardar build
+    needs: [numero, codigo, pruebas, compilar]
+    if: needs.numero.outputs.nuevo == 'si'
+    permissions: { contents: write }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - run: bash .github/version.sh numero
+      - uses: actions/download-artifact@v4
+        with: { name: paquete, path: /tmp/paquete }
+      - run: bash .github/version.sh guardar
+        env:
+          VERSION: ${{ needs.numero.outputs.etiqueta }}
+          PAQUETE: /tmp/paquete/web.tgz
+          GH_TOKEN: ${{ github.token }}

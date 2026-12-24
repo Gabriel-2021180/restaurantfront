@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appRelease, parseTag } from './app-release.js';
 
-const env = { GITHUB_APP_TOKEN: 'x', MIN_APP_BUILD: '101' };
+const env = { GITHUB_APP_TOKEN: 'x' };
 const get = (path) => appRelease(new Request(`https://web.test${path}`), env);
 
 test('versión y descarga de la app', async (t) => {
@@ -12,7 +12,7 @@ test('versión y descarga de la app', async (t) => {
       : new Response(null, { status: 302, headers: { location: 'https://archivo.test/apk' } }),
   );
   assert.deepEqual(await (await get('/app/version.json')).json(), {
-    version: '1.2.0', build: 105, minBuild: 101, url: 'https://web.test/app/descargar',
+    version: '1.2.0', build: 105, minBuild: 105, url: 'https://web.test/app/descargar',
   });
   const dl = await get('/app/descargar');
   assert.equal(dl.status, 302);

@@ -1613,7 +1613,16 @@
     "saved": "Details saved",
     "sessions": "Sessions",
     "sessionsHint": "If you lost a phone or used someone else’s computer, close all your sessions.",
+    "security": {
+      "hint": "Used to recover your account and to change your email.",
+      "current": "Current question: {{question}}",
+      "missing": "You have not set a security question yet.",
+      "new": "New question",
+      "save": "Save question",
+      "saved": "Security question saved"
+    },
     "email": {
+      "needsQuestion": "Set your security question first.",
       "title": "Email",
       "change": "Change email",
       "current": "Current email: {{email}}",

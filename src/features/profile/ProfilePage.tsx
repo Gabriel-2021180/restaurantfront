@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation } from '@tanstack/react-query'
-import { KeyRound, LoaderCircle, Mail, MonitorSmartphone } from 'lucide-react'
+import { KeyRound, LoaderCircle, Mail, MonitorSmartphone, ShieldQuestion } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/app/providers/AuthProvider'
 import { confirm } from '@/components/feedback/confirm'
@@ -122,6 +122,54 @@ function EmailDialog({ user, onClose }: { user: User; onClose: () => void }) {
   )
 }
 
+/**
+ * Pregunta de seguridad: recupera la cuenta y autoriza cambiar el correo de un
+ * administrador. El super-admin no pasa por SecuritySetupGate, así que la configura aquí.
+ */
+function SecurityQuestionPanel({ user }: { user: User }) {
+  const { t } = useTranslation()
+  const { updateUser } = useAuth()
+  const [form, setForm] = useState({ question: '', answer: '', password: '' })
+  const [error, setError] = useState<string | null>(null)
+  const ready = form.question.trim() && form.answer.trim() && form.password
+
+  const save = useMutation({
+    mutationFn: async () => (await api.patch<User>('/auth/security-question', { new_question: form.question.trim(), new_answer: form.answer.trim(), current_password: form.password })).data,
+    onSuccess: (u) => {
+      updateUser(u)
+      setForm({ question: '', answer: '', password: '' })
+      toast.success(t('profilePage.security.saved'))
+    },
+    onError: (e) => setError(getErrorMessage(e)),
+  })
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!ready || save.isPending) return
+    setError(null)
+    save.mutate()
+  }
+
+  return (
+    <Panel title={t('securitySetup.securityQuestion')} description={t('profilePage.security.hint')} action={<ShieldQuestion className="size-4 text-muted-foreground" />}>
+      <form onSubmit={submit} noValidate className="grid gap-4">
+        <p className="text-sm">{user.security_question ? t('profilePage.security.current', { question: user.security_question }) : t('profilePage.security.missing')}</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="sq-question" label={t('profilePage.security.new')}><Input id="sq-question" maxLength={200} placeholder={t('securitySetup.placeholderQuestion')} value={form.question} onChange={(e) => setForm({ ...form, question: e.target.value })} /></Field>
+          <Field id="sq-answer" label={t('securitySetup.secretAnswer')}><Input id="sq-answer" maxLength={200} autoComplete="off" value={form.answer} onChange={(e) => setForm({ ...form, answer: e.target.value })} /></Field>
+        </div>
+        <Field id="sq-password" label={t('securitySetup.currentPassword')}><PasswordInput id="sq-password" autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
+        {error && <p className="text-[13px] text-destructive">{error}</p>}
+        <div className="flex justify-end">
+          <Button type="submit" variant="outline" disabled={!ready || save.isPending}>
+            {save.isPending && <LoaderCircle className="animate-spin" />} {t('profilePage.security.save')}
+          </Button>
+        </div>
+      </form>
+    </Panel>
+  )
+}
+
 export default function ProfilePage() {
   const { t } = useTranslation()
   const { user, updateUser, logout } = useAuth()
@@ -169,6 +217,8 @@ export default function ProfilePage() {
   }
 
   if (!user) return null
+  // La API exige la respuesta de seguridad a los administradores para cambiar el correo.
+  const emailBlocked = !user.security_question && ['admin', 'super-admin'].includes(getSystemRole(user))
   const name = getDisplayName(user)
   const roleName = typeof user.role === 'object' ? user.role?.name : user.role
 
@@ -197,10 +247,12 @@ export default function ProfilePage() {
         </form>
       </Panel>
 
-      <Panel title={t('profilePage.email.title')} action={<Mail className="size-4 text-muted-foreground" />}>
+      <SecurityQuestionPanel user={user} />
+
+      <Panel title={t('profilePage.email.title')} description={emailBlocked ? t('profilePage.email.needsQuestion') : undefined} action={<Mail className="size-4 text-muted-foreground" />}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="min-w-0 truncate text-sm">{user.email}</p>
-          <Button variant="outline" onClick={() => setEmailOpen(true)}>{t('profilePage.email.change')}</Button>
+          <Button variant="outline" disabled={emailBlocked} onClick={() => setEmailOpen(true)}>{t('profilePage.email.change')}</Button>
         </div>
       </Panel>
 

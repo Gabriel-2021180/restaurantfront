@@ -1,7 +1,6 @@
 name: pruebas
 
 on:
-  push: { branches: [develop] }
   pull_request:
   workflow_call:
     inputs: { ref: { type: string, required: false } }

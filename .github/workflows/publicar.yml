@@ -1,84 +1,51 @@
-# Etapas, cada una en su propio nodo:
-#   develop : 1 Código, 2 Pruebas y 3 Compilar > 4 Aprobadores
-#   Merge en la solicitud "Aprobar vX" = aprobado (Close = rechazado). Nada se publica antes.
-#   main    : 5 Publicar > 6 Revisar > 7 Marcar versión. Si 5 o 6 fallan: Volver a la anterior.
-# Para elegir una versión anterior: Actions > volver.
-name: publicar
+# Instala en Cloudflare el paquete guardado de un build de la web, sin volver a compilar.
+# Lo inicia el panel "despliegues" después de aprobar. No usarlo a mano: se salta Aprobadores.
+name: deploy
+run-name: deploy ${{ inputs.version }}
 
 on:
-  push: { branches: [develop, main] }
+  workflow_dispatch:
+    inputs:
+      version: { required: true, description: 'Build aprobado, por ejemplo v1.2.1' }
+      sha: { required: true, description: 'Commit del build aprobado' }
 
 permissions: { contents: read }
-concurrency: { group: 'publicar-${{ github.ref_name }}', cancel-in-progress: false }
+concurrency: { group: deploy, cancel-in-progress: false }
+
+env:
+  VERSION: ${{ inputs.version }}
+  SHA: ${{ inputs.sha }}
 
 jobs:
-  codigo:
-    name: 1. Código
-    if: github.ref == 'refs/heads/develop'
+  instalar:
+    name: 1. Instalar
+    outputs: { instalado: "${{ steps.cf.outputs.instalado }}" }
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npx eslint .
-
-  pruebas:
-    name: 2. Pruebas
-    if: github.ref == 'refs/heads/develop'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: node --test cloudflare/*.test.js
-
-  compilar:
-    name: 3. Compilar
-    if: github.ref == 'refs/heads/develop'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm run build
-      - run: npx --yes wrangler@4 deploy --dry-run
-
-  aprobacion:
-    name: 4. Aprobadores (falta tu Merge)
-    needs: [codigo, pruebas, compilar]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: { contents: write, pull-requests: write }
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
-      - run: bash .github/version.sh proponer
+      - run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Falta el secreto CLOUDFLARE_API_TOKEN en restaurantfront."; exit 1; }
+          bash .github/version.sh comprobar
+          mkdir /tmp/web && gh release download "$VERSION" -p web.tgz -O - | tar -xz -C /tmp/web
+          test "$(jq -r .version /tmp/web/dist/version.json)" = "${VERSION#v}"
         env:
-          GH_TOKEN: ${{ github.token }}
           REQUIERE: https://resto-admin.restoadmin.workers.dev/api/v1/health/db
-
-  publicar:
-    name: 5. Publicar (aprobado por ${{ github.actor }})
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 0 }
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - id: cf
+        run: |
+          npx --yes wrangler@4 deploy --message "$VERSION"
+          echo "instalado=si" >> "$GITHUB_OUTPUT"
+        working-directory: /tmp/web
+        env: { CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' }
       - run: bash .github/version.sh esperar
-        env:
-          SALUD: https://resto-admin.restoadmin.workers.dev/version.json
+        env: { SALUD: 'https://resto-admin.restoadmin.workers.dev/version.json', ESPERA: '180' }
 
   revisar:
-    name: 6. Revisar producción
-    needs: publicar
+    name: 2. Revisar producción
+    needs: instalar
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -90,26 +57,23 @@ jobs:
             200 https://resto-admin.restoadmin.workers.dev/login
             200 https://resto-admin.restoadmin.workers.dev/api/v1/health/db
 
-  marcar:
-    name: 7. Marcar versión
+  registrar:
+    name: 3. Registrar en main
     needs: revisar
+    permissions: { contents: write }
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
-      - run: bash .github/version.sh marcar
+      - run: bash .github/version.sh registrar
 
   deshacer:
     name: Volver a la anterior
-    needs: [publicar, revisar]
-    if: failure() && github.ref == 'refs/heads/main'
+    needs: [instalar, revisar]
+    if: failure() && needs.instalar.outputs.instalado == 'si'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: { contents: write }
     steps:
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 0 }
-      - run: bash .github/version.sh deshacer
-        env: { ANTES: '${{ github.event.before }}' }
+      - run: npx --yes wrangler@4 rollback --name resto-admin --yes --message "$VERSION fallo"
+        env: { CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' }

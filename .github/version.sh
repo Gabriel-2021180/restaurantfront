@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
-# Versiones con aprobación. El mismo archivo está en restaurantapi, restaurantfront,
+# Builds y despliegues. El mismo archivo está en restaurantapi, restaurantfront,
 # Restoadmin_App y restaurant-db: si se cambia en uno, copiarlo a los demás.
-#   proponer         : numera lo probado en develop y abre la solicitud "Aprobar vX" hacia main.
-#                      Merge = aprobado, Close = rechazado.
-#   esperar          : tras el Merge espera a que producción responda con esa versión.
-#   revisar          : prueba las direcciones de RUTAS.
-#   marcar           : guarda la versión como publicada (se podrá elegir para volver).
-#   deshacer         : si algo falló, deja main como estaba antes (ANTES).
-#   volver vX        : deja main igual a una versión ya publicada, sin borrar historial.
-# SALUD: dirección que devuelve {version} (y db:true si SALUD_BASE=si).
-# REQUIERE: dirección de la que se lee dbVersion/version de lo que debe estar publicado antes.
+# build (al subir a develop):
+#   numero        : decide el número del build y lo escribe en el proyecto (no sube nada).
+#   guardar       : marca el build con su etiqueta vX; con PAQUETE guarda también ese archivo.
+# deploy (lo inicia el panel "despliegues", después de aprobar). VERSION = etiqueta, SHA = commit:
+#   comprobar     : el build existe, es el aprobado, y lo que necesita ya está en producción.
+#   registrar     : deja main igual al build. main = lo que está en producción.
+#   esperar       : espera a que producción responda con esa versión.
+#   revisar       : prueba las direcciones de RUTAS.
+#   deshacer      : devuelve main a ANTES (solo si main sigue en DESPUES).
 set -euo pipefail
 
-RAMA=aprobar
-[ -n "${ESPERA:-}" ] || ESPERA=900
 error() { echo "::error::$*"; exit 1; }
 resumen() { echo "$*"; echo "$*" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"; }
+salida() { echo "$1=$2" >> "${GITHUB_OUTPUT:-/dev/null}"; }
+mayor() { sort -V | tail -1; }
+sin_build() { sed -E 's/^v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/'; }
 
 leer() { # versión del proyecto en una referencia
   if git cat-file -e "$1:pubspec.yaml" 2>/dev/null; then git show "$1:pubspec.yaml" | sed -nE 's/^version: *([0-9.]+).*/\1/p'
@@ -25,91 +26,102 @@ escribir() {
   if [ -f pubspec.yaml ]; then sed -i -E "s/^(version: *)[0-9.]+/\1$1/" pubspec.yaml
   else npm version "$1" --no-git-tag-version --allow-same-version > /dev/null; fi
 }
-mayor() { sort -V | tail -1; }
 identidad() {
   git config user.name "$GITHUB_ACTOR"
   git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
 }
 
-# Una solicitud pendiente se calculó sobre el main anterior: se rehace encima del actual
-# para que aprobarla publique exactamente lo que se probó, y no una mezcla.
-rehacer_solicitud() {
-  git fetch -q origin "+refs/heads/$RAMA:refs/remotes/origin/$RAMA" 2>/dev/null || return 0
-  git merge-base --is-ancestor "origin/$RAMA" "$1" && return 0
-  git checkout -q --detach "origin/$RAMA"
-  git merge -q -s ours --no-edit -m "Actualizar solicitud" "$1"
-  git push -q origin "HEAD:refs/heads/$RAMA"
+numero() {
+  local ultimo base propia v
+  ultimo="$(git tag -l 'v[0-9]*' | mayor)"
+  propia="$(leer HEAD)"; v="$propia"
+  if [ -n "$ultimo" ]; then
+    base="$(sin_build <<<"$ultimo")"
+    # Un cambio que solo toca los pipelines no es una versión nueva del sistema.
+    escribir "$(leer "$ultimo")"
+    if git diff --quiet "$ultimo" -- . ':!.github'; then
+      git checkout -q -- .; salida nuevo no
+      resumen "Igual al build $ultimo: no hace falta otro."; return 0
+    fi
+    # Si develop ya trae un número mayor se respeta; si no, se sube el último.
+    [ "$propia" != "$base" ] && [ "$(printf '%s\n' "$propia" "$base" | mayor)" = "$propia" ] ||
+      v="${base%.*}.$((${base##*.} + 1))"
+  fi
+  escribir "$v"
+  salida nuevo si; salida version "$v"
+  # La app lleva además un número interno que siempre sube: Android no instala uno menor.
+  if [ -f pubspec.yaml ]; then
+    local n; n=$(( $( (echo 200; git tag -l 'v*+*' | sed 's/.*+//') | sort -n | tail -1) + 1 ))
+    salida interno "$n"; v="$v+$n"
+  fi
+  salida etiqueta "v$v"
+  echo "Build v$v"
 }
 
-restaurar() { # $1 = referencia, $2 = mensaje
-  git read-tree -u --reset "$1"
-  git checkout -q HEAD -- .github   # los pipelines no retroceden
-  git diff --cached --quiet HEAD && return 1
-  git commit -qm "$2"
-  git push -q origin HEAD:main
-  rehacer_solicitud "$(git rev-parse HEAD)"
-}
-
-responde() { # $1 = versión
-  local limite=$((SECONDS + ESPERA)) r
-  while :; do
-    r="$(curl -fsS -m 15 "$SALUD" 2>/dev/null || true)"
-    if [ "$(jq -r '.version // empty' <<<"$r" 2>/dev/null)" = "$1" ] &&
-       { [ "${SALUD_BASE:-}" != si ] || [ "$(jq -r .db <<<"$r")" = true ]; }; then return 0; fi
-    [ $SECONDS -lt $limite ] || return 1
-    sleep "${PAUSA:-15}"
-  done
+guardar() {
+  local lista ultimo
+  identidad
+  ultimo="$(git tag -l 'v[0-9]*' | mayor)"
+  lista="$(git log --no-merges --format='- %s' ${ultimo:+"$ultimo.."}HEAD | head -30)"
+  git diff --quiet || git commit -qam "Version $VERSION"
+  git tag "$VERSION"; git push -q origin "refs/tags/$VERSION"
+  if [ -n "${PAQUETE:-}" ]; then
+    # prerelease: guardado, pero todavía no publicado.
+    gh release create "$VERSION" "$PAQUETE" --verify-tag --prerelease --title "Build $VERSION" --notes "$lista" ||
+      { git push -q origin ":refs/tags/$VERSION"; error "No se pudo guardar el paquete del build."; }
+  fi
+  resumen "Build guardado: **$VERSION**. Se instala desde el panel de despliegues."
 }
 
 requisitos() { # la base va antes que la API, y la API antes que la web
   local clave quiere hay r
-  [ -n "${REQUIERE:-}" ] && [ -f package.json ] || return 0
+  [ -n "${REQUIERE:-}" ] || return 0
   for clave in dbVersion apiVersion; do
-    quiere="$(jq -r ".$clave // empty" package.json)"
+    quiere="$(git show "$VERSION:package.json" | jq -r ".$clave // empty")"
     [ -n "$quiere" ] || continue
     r="$(curl -fsS -m 60 "$REQUIERE")" || error "Producción no responde: no se puede saber si ya está $clave $quiere."
     [ "$clave" = dbVersion ] && hay="$(jq -r '.dbVersion // "0.0.0"' <<<"$r")" || hay="$(jq -r '.version // "0.0.0"' <<<"$r")"
     [ "$(printf '%s\n' "$quiere" "$hay" | mayor)" = "$hay" ] ||
-      error "Necesita $clave $quiere y en producción está $hay. Publica primero esa parte y vuelve a ejecutar este pipeline."
+      error "Necesita $clave $quiere y en producción está $hay. Despliega primero esa parte."
   done
 }
 
-proponer() {
-  local extra actual base propia v lista cuerpo
-  identidad
+comprobar() {
+  [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$ ]] || error "Versión no válida."
+  git rev-parse -q --verify "refs/tags/$VERSION^{commit}" > /dev/null || error "No existe el build $VERSION."
+  [ "$(git rev-parse "$VERSION^{commit}")" = "$SHA" ] || error "El build $VERSION no es el mismo que se aprobó."
   requisitos
-  git fetch -q origin main --tags
-  lista="$(git log --no-merges --format='- %s' origin/main..HEAD | head -50)"
-  # main solo puede tener de más lo que escribe este script (o un Merge aplastado).
-  extra="$(git log --no-merges --cherry-pick --right-only --format=%s HEAD...origin/main | grep -vE '^(Volver a |Version v?[0-9]|Aprobar v)' || true)"
-  [ -z "$extra" ] || error "main tiene cambios que no están en develop: $extra"
-  actual="$(leer origin/main)"; propia="$(leer HEAD)"
-  base="$( (git tag -l 'v[0-9]*' | sed -E 's/^v([0-9.]+).*/\1/'; echo "$actual") | mayor)"
-  # Si develop ya trae un número mayor se respeta; si no, se sube el último.
-  if [ "$propia" != "$base" ] && [ "$(printf '%s\n' "$propia" "$base" | mayor)" = "$propia" ]; then v="$propia"
-  else v="${base%.*}.$((${base##*.} + 1))"; fi
+}
 
-  git merge -q -s ours --no-edit origin/main
-  escribir "$actual"
-  if git diff --quiet origin/main; then resumen "develop y producción son iguales: no hay nada que aprobar."; exit 0; fi
-  escribir "$v"
-  git diff --quiet || git commit -qam "Version $v"
-  git push -q --force origin "HEAD:refs/heads/$RAMA"
-
-  cuerpo="$(printf '%s\n\n' "**Todas las pruebas pasaron.** Producción tiene la $actual." "**Merge** = aprobar y publicar la $v. **Close** = rechazar; producción no cambia." "Cambios:" "$lista")"
-  if [ -n "$(gh pr list --head "$RAMA" --base main --state open --json number --jq '.[].number')" ]; then
-    gh pr edit "$RAMA" --title "Aprobar v$v" --body "$cuerpo"
+registrar() {
+  local arbol nuevo antes
+  identidad
+  git fetch -q origin main
+  antes="$(git rev-parse origin/main)"
+  # Contenido del build, con los pipelines actuales: esos no retroceden.
+  git read-tree "$VERSION"
+  git rm -rfq --cached --ignore-unmatch .github
+  git read-tree --prefix=.github/ "HEAD:.github"
+  arbol="$(git write-tree)"
+  git read-tree HEAD
+  if [ "$arbol" = "$(git rev-parse "$antes^{tree}")" ]; then nuevo="$antes"
   else
-    gh pr create --base main --head "$RAMA" --title "Aprobar v$v" --body "$cuerpo" --assignee "$GITHUB_REPOSITORY_OWNER" ||
-      error "GitHub no dejó crear la solicitud. Activa Settings > Actions > General > Allow GitHub Actions to create and approve pull requests."
+    nuevo="$(git commit-tree "$arbol" -p "$antes" -p "$VERSION" -m "${MENSAJE:-Desplegar $VERSION}")"
+    git push -q origin "$nuevo:refs/heads/main"
   fi
-  resumen "Solicitud lista: Aprobar v$v"
+  salida antes "$antes"; salida despues "$nuevo"
 }
 
 esperar() {
-  local v; v="$(leer HEAD)"
-  responde "$v" || error "La v$v no respondió en producción."
-  resumen "Producción ya responde con la v$v"
+  local v limite r; v="$(sin_build <<<"$VERSION")"; limite=$((SECONDS + ${ESPERA:-900}))
+  while :; do
+    r="$(curl -fsS -m 15 "$SALUD" 2>/dev/null || true)"
+    if [ "$(jq -r '.version // empty' <<<"$r" 2>/dev/null)" = "$v" ] &&
+       { [ "${SALUD_BASE:-}" != si ] || [ "$(jq -r .db <<<"$r")" = true ]; }; then break; fi
+    [ $SECONDS -lt $limite ] || error "$VERSION no respondió en producción."
+    sleep "${PAUSA:-15}"
+  done
+  resumen "Producción ya responde con $VERSION"
 }
 
 revisar() { # RUTAS: una por línea, "código dirección"
@@ -122,38 +134,19 @@ revisar() { # RUTAS: una por línea, "código dirección"
   return $mal
 }
 
-marcar() {
-  local v; v="$(leer HEAD)"
-  identidad
-  git rev-parse -q --verify "refs/tags/v$v" > /dev/null || { git tag "v$v"; git push -q origin "v$v"; }
-  resumen "Publicada: v$v. Ya se puede elegir en Actions > volver."
-}
-
 deshacer() {
-  local v previa; v="$(leer HEAD)"
+  local nuevo
+  [ -n "${ANTES:-}" ] || { echo "No se llegó a cambiar nada."; return 0; }
+  [ "$ANTES" != "$DESPUES" ] || error "$VERSION falló, pero ya era la que estaba publicada."
   identidad
   git fetch -q origin main
-  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || error "La v$v falló, pero main ya cambió: no se toca."
-  git cat-file -e "${ANTES:-x}^{commit}" 2>/dev/null || error "La v$v falló y no se conoce la versión anterior."
-  previa="$(leer "$ANTES")"
-  restaurar "$ANTES" "Volver a v$previa: la v$v falló" || error "La v$v falló y es igual a la anterior."
-  resumen "La v$v falló en producción. Se volvió sola a la v$previa."
-}
-
-volver() {
-  local v="$1"
-  [[ "$v" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$ ]] || error "Elige una versión en la lista (pestaña Tags) o escríbela, por ejemplo v1.2.0."
-  identidad
-  git fetch -q origin main --tags
-  git rev-parse -q --verify "refs/tags/$v" > /dev/null || error "No existe $v. Hay: $(git tag | tr '\n' ' ')"
-  git checkout -q -B main origin/main
-  restaurar "refs/tags/$v" "Volver a $v" || resumen "main ya estaba en $v."
-  [ -z "${SALUD:-}" ] || responde "$(leer "refs/tags/$v")" || error "Se pidió volver a $v, pero producción no responde con esa versión."
-  resumen "Producción volvió a $v"
+  [ "$(git rev-parse origin/main)" = "$DESPUES" ] || error "$VERSION falló, pero main ya cambió: no se toca."
+  nuevo="$(git commit-tree "$ANTES^{tree}" -p "$DESPUES" -m "Volver a la version anterior: $VERSION fallo")"
+  git push -q origin "$nuevo:refs/heads/main"
+  resumen "$VERSION falló en producción. Se volvió sola a la anterior."
 }
 
 case "${1:-}" in
-  proponer | esperar | revisar | marcar | deshacer) "$1" ;;
-  volver) volver "${2:-}" ;;
-  *) error "Uso: version.sh proponer | esperar | revisar | marcar | deshacer | volver vX" ;;
+  numero | guardar | comprobar | registrar | esperar | revisar | deshacer) "$1" ;;
+  *) error "Uso: version.sh numero | guardar | comprobar | registrar | esperar | revisar | deshacer" ;;
 esac

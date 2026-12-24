@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import axios from 'axios'
-import { CircleAlert, Eye, EyeOff, LoaderCircle, Lock } from 'lucide-react'
+import { CircleAlert, Download, Eye, EyeOff, LoaderCircle, Lock } from 'lucide-react'
 import { useAuth } from '@/app/providers/AuthProvider'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,6 +11,9 @@ import { AUTH_NOTICE_KEY, getErrorCode, isRejectedInput } from '@/lib/api/client
 import { formatTime } from '@/lib/format'
 import { ROLE_HOME, getSystemRole } from '@/lib/roles'
 import { AuthLayout } from './AuthLayout'
+
+/** En iPhone y iPad no sirve la app de Android (el iPad se presenta como Mac con pantalla táctil). */
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1)
 
 type LoginError = { message: string; locked?: boolean }
 
@@ -145,6 +148,14 @@ export default function LoginPage() {
           {t('login.register')}
         </Link>
       </p>
+
+      {!IS_IOS && (
+        <Button asChild variant="outline" className="mt-6 w-full">
+          <a href="/app/descargar">
+            <Download /> {t('login.downloadApp')}
+          </a>
+        </Button>
+      )}
     </AuthLayout>
   )
 }

@@ -174,14 +174,19 @@ export default function ProfilePage() {
   const { t } = useTranslation()
   const { user, updateUser, logout } = useAuth()
   const [form, setForm] = useState({ first_names: user?.first_names ?? '', last_names: user?.last_names ?? '', phone: user?.phone ?? '', address: user?.address ?? '' })
+  // Solo el super-admin puede corregir el CI (la base lo rechaza para cualquier otro).
+  const canEditCi = !!user && getSystemRole(user) === 'super-admin'
+  const [ci, setCi] = useState(user?.ci ?? '')
+  const ciChanged = canEditCi && ci.trim() !== '' && ci.trim() !== (user?.ci ?? '')
   const [pwd, setPwd] = useState({ old: '', next: '', confirm: '' })
   const [pwdError, setPwdError] = useState<string | null>(null)
   const [emailOpen, setEmailOpen] = useState(false)
-  const dirty = !!user && (form.first_names !== (user.first_names ?? '') || form.last_names !== (user.last_names ?? '') || form.phone !== (user.phone ?? '') || form.address !== (user.address ?? ''))
+  const dirty = !!user && (form.first_names !== (user.first_names ?? '') || form.last_names !== (user.last_names ?? '') || form.phone !== (user.phone ?? '') || form.address !== (user.address ?? '') || ciChanged)
 
   const saveProfile = useMutation({
     mutationFn: async () => {
       const body = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v !== ''))
+      if (ciChanged) await api.patch(`/users/${user!.id}`, { ci: ci.trim() })
       return (await api.patch<User>('/users/profile', body)).data
     },
     onSuccess: (u) => {
@@ -239,6 +244,7 @@ export default function ProfilePage() {
           <Field id="pf-last" label={t('profilePage.lastNames')}><Input id="pf-last" autoComplete="family-name" value={form.last_names} onChange={(e) => setForm({ ...form, last_names: e.target.value })} /></Field>
           <Field id="pf-phone" label={t('profilePage.phone')}><Input id="pf-phone" type="tel" inputMode="tel" autoComplete="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
           <Field id="pf-address" label={t('profilePage.address')}><Input id="pf-address" autoComplete="street-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
+          {canEditCi && <Field id="pf-ci" label={t('register.ci')}><Input id="pf-ci" maxLength={30} autoComplete="off" value={ci} onChange={(e) => setCi(e.target.value)} /></Field>}
           <div className="flex justify-end sm:col-span-2">
             <Button type="submit" disabled={!dirty || saveProfile.isPending}>
               {saveProfile.isPending && <LoaderCircle className="animate-spin" />} {t('settings.save')}

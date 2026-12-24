@@ -3,8 +3,10 @@
 # Restoadmin_App y restaurant-db: si se cambia en uno, copiarlo a los demás.
 #   proponer         : numera lo probado en develop y abre la solicitud "Aprobar vX" hacia main.
 #                      Merge = aprobado, Close = rechazado.
-#   comprobar        : tras el Merge espera a que producción responda con esa versión. Si
-#                      responde, la marca; si no, deja main como estaba antes (ANTES).
+#   esperar          : tras el Merge espera a que producción responda con esa versión.
+#   revisar          : prueba las direcciones de RUTAS.
+#   marcar           : guarda la versión como publicada (se podrá elegir para volver).
+#   deshacer         : si algo falló, deja main como estaba antes (ANTES).
 #   volver vX        : deja main igual a una versión ya publicada, sin borrar historial.
 # SALUD: dirección que devuelve {version} (y db:true si SALUD_BASE=si).
 # REQUIERE: dirección de la que se lee dbVersion/version de lo que debe estar publicado antes.
@@ -104,20 +106,38 @@ proponer() {
   resumen "Solicitud lista: Aprobar v$v"
 }
 
-comprobar() {
+esperar() {
+  local v; v="$(leer HEAD)"
+  responde "$v" || error "La v$v no respondió en producción."
+  resumen "Producción ya responde con la v$v"
+}
+
+revisar() { # RUTAS: una por línea, "código dirección"
+  local codigo url hay mal=0
+  while read -r codigo url; do
+    [ -n "$codigo" ] || continue
+    hay="$(curl -s -o /dev/null -m 30 --retry 3 -w '%{http_code}' "$url" || true)"
+    if [ "$hay" = "$codigo" ]; then echo "bien  $hay $url"; else echo "::error::$url respondió $hay y se esperaba $codigo"; mal=1; fi
+  done <<<"$RUTAS"
+  return $mal
+}
+
+marcar() {
   local v; v="$(leer HEAD)"
   identidad
-  if responde "$v"; then
-    git rev-parse -q --verify "refs/tags/v$v" > /dev/null || { git tag "v$v"; git push -q origin "v$v"; }
-    resumen "Publicada y respondiendo: v$v"
-    return 0
-  fi
+  git rev-parse -q --verify "refs/tags/v$v" > /dev/null || { git tag "v$v"; git push -q origin "v$v"; }
+  resumen "Publicada: v$v. Ya se puede elegir en Actions > volver."
+}
+
+deshacer() {
+  local v previa; v="$(leer HEAD)"
+  identidad
   git fetch -q origin main
-  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || error "v$v no respondió, pero main ya cambió: no se toca."
-  git cat-file -e "${ANTES:-x}^{commit}" 2>/dev/null || error "v$v no respondió y no se conoce la versión anterior."
-  local previa; previa="$(leer "$ANTES")"
-  restaurar "$ANTES" "Volver a v$previa: la v$v no respondió" || error "v$v no respondió y es igual a la anterior."
-  error "La v$v no respondió en producción. Se volvió sola a la v$previa."
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || error "La v$v falló, pero main ya cambió: no se toca."
+  git cat-file -e "${ANTES:-x}^{commit}" 2>/dev/null || error "La v$v falló y no se conoce la versión anterior."
+  previa="$(leer "$ANTES")"
+  restaurar "$ANTES" "Volver a v$previa: la v$v falló" || error "La v$v falló y es igual a la anterior."
+  resumen "La v$v falló en producción. Se volvió sola a la v$previa."
 }
 
 volver() {
@@ -133,6 +153,7 @@ volver() {
 }
 
 case "${1:-}" in
-  proponer) proponer ;; comprobar) comprobar ;; volver) volver "${2:-}" ;;
-  *) error "Uso: version.sh proponer | comprobar | volver vX" ;;
+  proponer | esperar | revisar | marcar | deshacer) "$1" ;;
+  volver) volver "${2:-}" ;;
+  *) error "Uso: version.sh proponer | esperar | revisar | marcar | deshacer | volver vX" ;;
 esac

@@ -1,8 +1,7 @@
-# Todo cambio pasa por aquí:
-#   develop : se prueba y, si está bien, queda la solicitud "Aprobar vX" hacia main.
-#   Merge   : aprueba. Se publica, se comprueba en producción y se marca la versión;
-#             si no responde, vuelve sola a la anterior.
-#   Close   : rechaza. Producción no cambia.
+# Etapas, cada una en su propio nodo:
+#   develop : 1 Código, 2 Pruebas y 3 Compilar > 4 Aprobadores
+#   Merge en la solicitud "Aprobar vX" = aprobado (Close = rechazado). Nada se publica antes.
+#   main    : 5 Publicar > 6 Revisar > 7 Marcar versión. Si 5 o 6 fallan: Volver a la anterior.
 # Para elegir una versión anterior: Actions > volver.
 name: publicar
 
@@ -13,12 +12,47 @@ permissions: { contents: read }
 concurrency: { group: 'publicar-${{ github.ref_name }}', cancel-in-progress: false }
 
 jobs:
-  probar:
+  codigo:
+    name: 1. Código
     if: github.ref == 'refs/heads/develop'
-    uses: ./.github/workflows/pruebas.yml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx eslint .
 
-  pedir-aprobacion:
-    needs: probar
+  pruebas:
+    name: 2. Pruebas
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node --test cloudflare/*.test.js
+
+  compilar:
+    name: 3. Compilar
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npx --yes wrangler@4 deploy --dry-run
+
+  aprobacion:
+    name: 4. Aprobadores (falta tu Merge)
+    needs: [codigo, pruebas, compilar]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: { contents: write, pull-requests: write }
@@ -30,15 +64,52 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REQUIERE: https://resto-admin.restoadmin.workers.dev/api/v1/health/db
 
-  comprobar:
+  publicar:
+    name: 5. Publicar (aprobado por ${{ github.actor }})
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - run: bash .github/version.sh esperar
+        env:
+          SALUD: https://resto-admin.restoadmin.workers.dev/version.json
+
+  revisar:
+    name: 6. Revisar producción
+    needs: publicar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/version.sh revisar
+        env:
+          RUTAS: |
+            200 https://resto-admin.restoadmin.workers.dev/
+            200 https://resto-admin.restoadmin.workers.dev/login
+            200 https://resto-admin.restoadmin.workers.dev/api/v1/health/db
+
+  marcar:
+    name: 7. Marcar versión
+    needs: revisar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
-      - run: bash .github/version.sh comprobar
-        env:
-          ANTES: ${{ github.event.before }}
-          SALUD: https://resto-admin.restoadmin.workers.dev/version.json
+      - run: bash .github/version.sh marcar
+
+  deshacer:
+    name: Volver a la anterior
+    needs: [publicar, revisar]
+    if: failure() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - run: bash .github/version.sh deshacer
+        env: { ANTES: '${{ github.event.before }}' }

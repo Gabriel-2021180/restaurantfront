@@ -43,7 +43,16 @@ const totalsOf = (rows: Row[], keys: string[]) =>
 
 const generatedAt = () => new Date().toLocaleString('es-BO', { timeZone: TZ, dateStyle: 'long', timeStyle: 'short' })
 
-function download(blob: Blob, name: string) {
+async function download(blob: Blob, name: string) {
+  // Instalada en el iPhone no hay barra de Safari para guardar el archivo: se abre el menú Compartir.
+  const file = new File([blob], name, { type: blob.type })
+  if ((navigator as { standalone?: boolean }).standalone && navigator.canShare?.({ files: [file] })) {
+    try {
+      return await navigator.share({ files: [file] })
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return // la persona cerró el menú
+    }
+  }
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -155,7 +164,7 @@ export async function exportExcel(reports: ReportData[], meta: ExportMeta) {
   }
 
   const buffer = await wb.xlsx.writeBuffer()
-  download(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${meta.fileName}.xlsx`)
+  await download(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${meta.fileName}.xlsx`)
 }
 
 /* ----------------------------------- PDF ---------------------------------- */
@@ -243,5 +252,5 @@ export async function exportPdf(reports: ReportData[], meta: ExportMeta) {
     doc.text(`${meta.business} · ${meta.period}`, margin, doc.internal.pageSize.getHeight() - 20)
     doc.text(`Página ${i} de ${pages}`, pageW - margin, doc.internal.pageSize.getHeight() - 20, { align: 'right' })
   }
-  doc.save(`${meta.fileName}.pdf`)
+  await download(doc.output('blob'), `${meta.fileName}.pdf`)
 }

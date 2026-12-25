@@ -3,7 +3,7 @@
  *   /app/version.json -> { version, build, minBuild, url }  (lo consulta la app)
  *   /app/descargar    -> redirige a la APK
  * El repositorio es privado: GITHUB_APP_TOKEN (solo lectura de ese repo) va como secreto.
- * MIN_APP_BUILD obliga a actualizar a las versiones más viejas que ya no sean compatibles.
+ * minBuild = build: actualizar es obligatorio, la app no deja usar una versión anterior a la publicada.
  */
 const REPO = 'Gabriel-2021180/Restoadmin_App';
 
@@ -36,7 +36,7 @@ export async function appRelease(request, env) {
   if (!parsed || !apk) return unavailable();
 
   if (pathname === '/app/version.json') {
-    return json(200, { ...parsed, minBuild: Number(env.MIN_APP_BUILD) || 0, url: `${origin}/app/descargar` }, 60);
+    return json(200, { ...parsed, minBuild: parsed.build, url: `${origin}/app/descargar` }, 60);
   }
   const file = await gh(`releases/assets/${apk.id}`, env.GITHUB_APP_TOKEN, 'application/octet-stream');
   const location = file.headers.get('location');

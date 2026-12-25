@@ -22,6 +22,16 @@ jobs:
       - id: n
         run: bash .github/version.sh numero
 
+  claves:
+    name: 1. Claves escondidas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      # Contraseñas, tokens o llaves en cualquier versión de cualquier archivo.
+      - run: docker run --rm -v "$PWD:/r:ro" -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /r --redact=100 --no-banner
+
   codigo:
     name: 1. Código
     runs-on: ubuntu-24.04
@@ -65,7 +75,7 @@ jobs:
 
   guardar:
     name: 4. Guardar build
-    needs: [numero, codigo, pruebas, compilar]
+    needs: [numero, claves, codigo, pruebas, compilar]
     if: needs.numero.outputs.nuevo == 'si'
     permissions: { contents: write }
     runs-on: ubuntu-24.04
